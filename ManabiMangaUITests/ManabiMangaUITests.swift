@@ -102,6 +102,65 @@ final class ManabiMangaUITests: XCTestCase {
     }
 
     @MainActor
+    func testReaderSelectionSurvivesRotationAndPinch() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
+        guard fixture.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Seed the optional Reader interaction QA fixture before this scenario.")
+        }
+        fixture.tap()
+        XCTAssertTrue(app.navigationBars["Reader interaction QA"].waitForExistence(timeout: 5))
+        var page = try fittedPage(in: app)
+        if app.staticTexts["1 / 2"].exists {
+            drag(in: app, from: page.point(100, 70), to: page.point(420, 70))
+            XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout: 5))
+            page = try fittedPage(in: app)
+        }
+        let school = CGRect(x: 222, y: 340, width: 56, height: 36)
+        tap(in: app, at: page.point(school.midX, school.midY))
+        assertDefinition(in: app, surface: "学校", meaning: "school", timeout: 20)
+        assertHighlight(in: app, region: page.rect(school), present: true)
+
+        for orientation: UIDeviceOrientation in [.landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = orientation
+            let isLandscape = orientation == .landscapeLeft
+            let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (app.frame.width > app.frame.height) == isLandscape
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 5), .completed)
+            page = try fittedPage(in: app)
+            // A known upright PDF rectangle independently checks image orientation.
+            XCTAssertEqual(page.frame.width / page.frame.height, 500.0 / 700.0, accuracy: 0.04)
+            assertDefinition(in: app, surface: "学校", meaning: "school")
+            assertHighlight(in: app, region: page.rect(school), present: true)
+            let close = app.buttons["Close definition"]
+            XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(close.frame), "Rotation must keep the close button on screen")
+            XCTAssertFalse(close.frame.intersects(page.rect(school)), "The card close button must not cover the selected word")
+            close.tap()
+            assertDefinitionDismissed(in: app)
+            assertHighlight(in: app, region: page.rect(school), present: false)
+            // A fresh tap must use the new coordinate transform, not the old one.
+            tap(in: app, at: page.point(school.midX, school.midY))
+            assertDefinition(in: app, surface: "学校", meaning: "school")
+            assertHighlight(in: app, region: page.rect(school), present: true)
+        }
+
+        app.buttons["Close definition"].tap()
+        assertDefinitionDismissed(in: app)
+        let beforePinch = try registrationPage(in: app)
+        app.pinch(withScale: 1.7, velocity: 1)
+        let pinched = try registrationPage(in: app)
+        XCTAssertGreaterThan(pinched.frame.width, beforePinch.frame.width * 1.25, "A real pinch must enlarge the PDF")
+        tap(in: app, at: pinched.point(school.midX, school.midY))
+        assertDefinition(in: app, surface: "学校", meaning: "school")
+        assertHighlight(in: app, region: pinched.rect(school), present: true)
+        app.buttons["Close definition"].tap()
+        assertDefinitionDismissed(in: app)
+        assertHighlight(in: app, region: pinched.rect(school), present: false)
+    }
+
+    @MainActor
     private func assertDefinition(in app: XCUIApplication, surface: String, meaning: String, timeout: TimeInterval = 6, file: StaticString = #filePath, line: UInt = #line) {
         // SwiftUI can propagate a container accessibilityIdentifier to its descendants.
         // Locate the actual visible header beside the close button, rather than relying
@@ -162,7 +221,7 @@ final class ManabiMangaUITests: XCTestCase {
     private func assertHighlight(in app: XCUIApplication, region: CGRect, present: Bool, file: StaticString = #filePath, line: UInt = #line) {
         var fraction = -1.0
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard let pixels = try? ReaderScreenshot(app.screenshot(), screenFrame: app.frame) else { return false }
+            guard let pixels = try? ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame) else { return false }
             fraction = pixels.yellowFraction(in: region)
             guard fraction >= 0 else { return false }
             return present ? fraction > 0.03 : fraction < 0.005
@@ -178,14 +237,14 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     private func fittedPage(in app: XCUIApplication) throws -> ReaderPageCoordinates {
-        let pixels = try ReaderScreenshot(app.screenshot(), screenFrame: app.frame)
+        let pixels = try ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame)
         let bounds = try XCTUnwrap(pixels.bounds(of: .magenta), "Expected the fixture's magenta page border")
         return ReaderPageCoordinates(frame: bounds)
     }
 
     @MainActor
     private func registrationPage(in app: XCUIApplication) throws -> ReaderPageCoordinates {
-        let pixels = try ReaderScreenshot(app.screenshot(), screenFrame: app.frame)
+        let pixels = try ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame)
         let bounds = try XCTUnwrap(pixels.bounds(of: .cyan), "Expected both cyan zoom registration marks")
         let scale = bounds.width / 100
         return ReaderPageCoordinates(frame: CGRect(x: bounds.minX - 200 * scale, y: bounds.minY - 322 * scale, width: 500 * scale, height: 700 * scale))
@@ -255,7 +314,19 @@ private struct ReaderScreenshot {
     let bytes: [UInt8]
 
     init(_ screenshot: XCUIScreenshot, screenFrame: CGRect) throws {
-        let image = try XCTUnwrap(UIImage(data: screenshot.pngRepresentation)?.cgImage)
+        // XCUIScreen captures the full native raster and carries rotation in
+        // UIImage.imageOrientation. Drawing the UIImage applies that metadata;
+        // reading cgImage directly would use portrait pixels for landscape taps.
+        // XCUIApplication.screenshot() can crop that native raster incorrectly
+        // during landscape capture, so callers use XCUIScreen.main instead.
+        let source = screenshot.image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = source.scale
+        format.opaque = true
+        let normalized = UIGraphicsImageRenderer(size: source.size, format: format).image { _ in
+            source.draw(in: CGRect(origin: .zero, size: source.size))
+        }
+        let image = try XCTUnwrap(normalized.cgImage)
         width = image.width
         height = image.height
         self.screenFrame = screenFrame
