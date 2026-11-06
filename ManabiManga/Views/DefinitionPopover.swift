@@ -25,15 +25,21 @@ struct DefinitionPopoverContainer: View {
                         Text(surface ?? result.word)
                             .font(.system(size: fontSize.baseFontSize * 1.4, weight: .bold))
                             .accessibilityIdentifier("definition.surface")
-                        if let surface, surface != result.word {
+                        if result.alternatives.isEmpty, let surface, surface != result.word {
                             Text("Dictionary form: \(result.word)")
                                 .font(.system(size: fontSize.baseFontSize))
                                 .foregroundStyle(.secondary)
                         }
-                        if !result.reading.isEmpty && result.reading != result.word {
+                        if result.alternatives.isEmpty, !result.reading.isEmpty && result.reading != result.word {
                             Text(result.reading)
                                 .font(.system(size: fontSize.baseFontSize))
                                 .foregroundStyle(.secondary)
+                        }
+                        if !result.alternatives.isEmpty {
+                            Text("Possible meanings")
+                                .font(.system(size: fontSize.baseFontSize, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("definition.possible-meanings")
                         }
                     }
                     Spacer(minLength: 8)
@@ -52,14 +58,16 @@ struct DefinitionPopoverContainer: View {
                         switch result.status {
                         case .found:
                             ForEach(([result] + result.alternatives).map(DefinitionEntry.init)) { entry in
-                                if entry.id != DefinitionEntry(result).id {
-                                    Divider()
+                                if !result.alternatives.isEmpty {
+                                    if entry.id != DefinitionEntry(result).id { Divider() }
                                     Text(entry.result.word)
                                         .font(.system(size: fontSize.baseFontSize, weight: .semibold))
+                                        .accessibilityIdentifier("definition.entry.headword")
                                     if entry.result.reading != entry.result.word {
                                         Text(entry.result.reading)
                                             .font(.system(size: fontSize.baseFontSize))
                                             .foregroundStyle(.secondary)
+                                            .accessibilityIdentifier("definition.entry.reading")
                                     }
                                 }
                                 ForEach(entry.senses) { sense in

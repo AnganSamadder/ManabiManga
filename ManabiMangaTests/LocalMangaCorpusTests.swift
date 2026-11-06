@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import PDFKit
+import UIKit
 @testable import ManabiManga
 
 /// Optional private corpus, staged by scripts/run_local_corpus.sh. No manga is bundled or committed.
@@ -28,6 +29,48 @@ struct LocalMangaCorpusTests {
         }
         #expect((try await service.fetchAllDocuments()).count == existing.count + imported)
         #expect((try await service.fetchAllDocuments()).isEmpty == false)
+    }
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.appendingPathComponent(".seed-reader-ui").path), "Synthetic interaction fixture seeding is opt-in"))
+    func seedReaderInteractionFixture() async throws {
+        let title = "Reader interaction QA"
+        let service = DocumentServiceImpl()
+        if let existing = try await service.fetchAllDocuments().first(where: { $0.title == title }) {
+            try await service.updateReadingPosition(existing.id, page: 0, zoom: 1)
+            return
+        }
+        let format = UIGraphicsPDFRendererFormat()
+        format.documentInfo = [kCGPDFContextTitle as String: title]
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700), format: format)
+        let data = renderer.pdfData { context in
+            for page in 0..<2 {
+                context.beginPage()
+                UIColor.magenta.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 500, height: 700))
+                UIColor.white.setFill()
+                context.fill(CGRect(x: 10, y: 10, width: 480, height: 680))
+                let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 28), .foregroundColor: UIColor.black]
+                if page == 0 {
+                    ("日本語" as NSString).draw(at: CGPoint(x: 40, y: 120), withAttributes: attributes)
+                    ("翻訳家" as NSString).draw(at: CGPoint(x: 200, y: 120), withAttributes: attributes)
+                    ("かいて" as NSString).draw(at: CGPoint(x: 360, y: 120), withAttributes: attributes)
+                } else {
+                    // The two cyan fiducials remain visible at 2× zoom. Their combined
+                    // PDF-space bounds are (200,322,100,8), independent of PDFKit APIs.
+                    UIColor.cyan.setFill()
+                    context.fill(CGRect(x: 200, y: 322, width: 8, height: 8))
+                    context.fill(CGRect(x: 292, y: 322, width: 8, height: 8))
+                    ("学校" as NSString).draw(at: CGPoint(x: 222, y: 340), withAttributes: attributes)
+                }
+            }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Reader interaction QA.pdf")
+        try data.write(to: url, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let document = try await service.importDocument(from: url)
+        try await service.updateReadingPosition(document.id, page: 0, zoom: 1)
+        #expect(document.title == title)
+        #expect(PDFDocument(data: data)?.pageCount == 2)
     }
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.path), "Stage private PDFs with scripts/run_local_corpus.sh"))

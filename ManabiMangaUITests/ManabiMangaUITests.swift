@@ -4,6 +4,7 @@ import UIKit
 final class ManabiMangaUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
     }
 
     @MainActor
@@ -25,6 +26,184 @@ final class ManabiMangaUITests: XCTestCase {
             XCTAssertGreaterThan(try readerBrightPixelFraction(app.screenshot()), 0.05,
                                  "Double-tap zoom must preserve rendered page content")
         }
+    }
+
+    @MainActor
+    func testReaderWordSelectionHighlightNavigationAndZoom() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
+        guard fixture.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Stage ValidationCorpus/.seed-reader-ui and run LocalMangaCorpusTests.seedReaderInteractionFixture first.")
+        }
+        fixture.tap()
+        XCTAssertTrue(app.navigationBars["Reader interaction QA"].waitForExistence(timeout: 5))
+        var page = try fittedPage(in: app)
+        if app.staticTexts["2 / 2"].exists {
+            drag(in: app, from: page.point(420, 70), to: page.point(100, 70))
+            XCTAssertTrue(app.staticTexts["1 / 2"].waitForExistence(timeout: 5))
+            page = try fittedPage(in: app)
+        }
+        XCTAssertTrue(app.staticTexts["1 / 2"].exists)
+
+        let japanese = CGRect(x: 40, y: 120, width: 84, height: 36)
+        let translator = CGRect(x: 200, y: 120, width: 84, height: 36)
+        let ambiguous = CGRect(x: 360, y: 120, width: 84, height: 36)
+        let firstTapStarted = Date()
+        tap(in: app, at: page.point(japanese.midX, japanese.midY))
+        assertDefinition(in: app, surface: "日本語", meaning: "Japanese (language)", timeout: 20)
+        print("READER_UI_FIRST_LOOKUP_ELAPSED_SECONDS", Date().timeIntervalSince(firstTapStarted))
+        assertHighlight(in: app, region: page.rect(japanese), present: true)
+        // Each glyph must be highlighted, rather than only the tapped character.
+        for offset in 0..<3 {
+            assertHighlight(in: app, region: page.rect(CGRect(x: 40 + offset * 28, y: 120, width: 28, height: 36)), present: true)
+        }
+
+        tap(in: app, at: page.point(translator.midX, translator.midY))
+        assertDefinition(in: app, surface: "翻訳家", meaning: "translator")
+        assertHighlight(in: app, region: page.rect(translator), present: true)
+        assertHighlight(in: app, region: page.rect(japanese), present: false)
+
+        // This point is blank page content above both the words and the card.
+        tap(in: app, at: page.point(250, 55))
+        assertDefinitionDismissed(in: app)
+        assertHighlight(in: app, region: page.rect(translator), present: false)
+
+        tap(in: app, at: page.point(ambiguous.midX, ambiguous.midY))
+        assertDefinition(in: app, surface: "かいて", meaning: "to write")
+        XCTAssertTrue(app.staticTexts["Possible meanings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Dictionary form:")).firstMatch.exists)
+        assertVisibleDictionaryHeadword("書く", in: app)
+        assertVisibleDictionaryHeadword("描く", in: app)
+        assertHighlight(in: app, region: page.rect(ambiguous), present: true)
+
+        // Manga advances with a rightward drag. The gesture starts above the card.
+        drag(in: app, from: page.point(100, 70), to: page.point(420, 70))
+        XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout: 5))
+        assertDefinitionDismissed(in: app)
+        page = try fittedPage(in: app)
+        assertHighlight(in: app, region: page.rect(CGRect(x: 20, y: 20, width: 460, height: 660)), present: false)
+        let school = CGRect(x: 222, y: 340, width: 56, height: 36)
+        tap(in: app, at: page.point(school.midX, school.midY))
+        assertDefinition(in: app, surface: "学校", meaning: "school")
+        assertHighlight(in: app, region: page.rect(school), present: true)
+        app.buttons["Close definition"].tap()
+        assertDefinitionDismissed(in: app)
+
+        coordinate(in: app, at: page.point(250, 350)).doubleTap()
+        let zoomed = try registrationPage(in: app)
+        XCTAssertGreaterThan(zoomed.frame.width, page.frame.width * 1.4, "Double tap must actually enlarge the page")
+        tap(in: app, at: zoomed.point(school.midX, school.midY))
+        assertDefinition(in: app, surface: "学校", meaning: "school")
+        assertHighlight(in: app, region: zoomed.rect(school), present: true)
+        app.buttons["Close definition"].tap()
+        assertDefinitionDismissed(in: app)
+        assertHighlight(in: app, region: zoomed.rect(school), present: false)
+    }
+
+    @MainActor
+    private func assertDefinition(in app: XCUIApplication, surface: String, meaning: String, timeout: TimeInterval = 6, file: StaticString = #filePath, line: UInt = #line) {
+        // SwiftUI can propagate a container accessibilityIdentifier to its descendants.
+        // Locate the actual visible header beside the close button, rather than relying
+        // on an identifier that PDF or SwiftUI accessibility may override.
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let close = app.buttons["Close definition"]
+            guard close.exists else { return false }
+            let closeFrame = close.frame
+            return app.staticTexts.matching(NSPredicate(format: "label == %@", surface)).allElementsBoundByIndex.contains { label in
+                let frame = label.frame
+                return label.isHittable && frame.minY >= closeFrame.minY - 5
+                    && frame.maxY <= closeFrame.maxY + 30 && frame.minX < closeFrame.minX
+            }
+        }, object: nil)
+        let outcome = XCTWaiter.wait(for: [expectation], timeout: timeout)
+        if outcome != .completed { attachReaderFailure(app) }
+        XCTAssertEqual(outcome, .completed, "Expected visible selected surface \(surface) beside the definition close button", file: file, line: line)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", meaning)).firstMatch.waitForExistence(timeout: 5), "Expected definition containing \(meaning)", file: file, line: line)
+    }
+
+    @MainActor
+    private func assertDefinitionDismissed(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["Close definition"])
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, file: file, line: line)
+    }
+
+    @MainActor
+    private func assertVisibleDictionaryHeadword(_ word: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        for attempt in 0..<40 {
+            if app.staticTexts.matching(NSPredicate(format: "label == %@", word)).allElementsBoundByIndex.contains(where: { $0.isHittable }) { return }
+            guard attempt < 39 else { break }
+            let identified = app.scrollViews.matching(identifier: "definition.senses").firstMatch
+            let inheritedIdentifier = app.scrollViews.matching(identifier: "definition.card").firstMatch
+            let scroll = identified.exists ? identified : inheritedIdentifier
+            guard scroll.exists else { break }
+            // Small, held drags keep adjacent viewports overlapping so a short
+            // headword cannot be skipped by an inertial full-card swipe.
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.52))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.2)
+        }
+        attachReaderFailure(app)
+        XCTFail("Expected an inspectable dictionary headword \(word)", file: file, line: line)
+    }
+
+    @MainActor
+    private func attachReaderFailure(_ app: XCUIApplication) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "Reader accessibility hierarchy"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+    }
+
+    @MainActor
+    private func assertHighlight(in app: XCUIApplication, region: CGRect, present: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        var fraction = -1.0
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let pixels = try? ReaderScreenshot(app.screenshot(), screenFrame: app.frame) else { return false }
+            fraction = pixels.yellowFraction(in: region)
+            guard fraction >= 0 else { return false }
+            return present ? fraction > 0.03 : fraction < 0.005
+        }, object: nil)
+        let outcome = XCTWaiter.wait(for: [expectation], timeout: 5)
+        if outcome != .completed {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertEqual(outcome, .completed, "Expected yellow highlight present=\(present) in \(region); measured fraction \(fraction)", file: file, line: line)
+    }
+
+    @MainActor
+    private func fittedPage(in app: XCUIApplication) throws -> ReaderPageCoordinates {
+        let pixels = try ReaderScreenshot(app.screenshot(), screenFrame: app.frame)
+        let bounds = try XCTUnwrap(pixels.bounds(of: .magenta), "Expected the fixture's magenta page border")
+        return ReaderPageCoordinates(frame: bounds)
+    }
+
+    @MainActor
+    private func registrationPage(in app: XCUIApplication) throws -> ReaderPageCoordinates {
+        let pixels = try ReaderScreenshot(app.screenshot(), screenFrame: app.frame)
+        let bounds = try XCTUnwrap(pixels.bounds(of: .cyan), "Expected both cyan zoom registration marks")
+        let scale = bounds.width / 100
+        return ReaderPageCoordinates(frame: CGRect(x: bounds.minX - 200 * scale, y: bounds.minY - 322 * scale, width: 500 * scale, height: 700 * scale))
+    }
+
+    @MainActor
+    private func coordinate(in app: XCUIApplication, at point: CGPoint) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY))
+    }
+
+    @MainActor
+    private func tap(in app: XCUIApplication, at point: CGPoint) {
+        coordinate(in: app, at: point).tap()
+    }
+
+    @MainActor
+    private func drag(in app: XCUIApplication, from start: CGPoint, to end: CGPoint) {
+        coordinate(in: app, at: start).press(forDuration: 0.05, thenDragTo: coordinate(in: app, at: end))
     }
 
     /// Check the reader interior rather than the navigation bar, which remains
@@ -52,5 +231,80 @@ final class ManabiMangaUITests: XCTestCase {
             }
             return Double(bright) / Double(sampled)
         }
+    }
+}
+
+
+private struct ReaderPageCoordinates {
+    let frame: CGRect
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: frame.minX + x / 500 * frame.width, y: frame.minY + y / 700 * frame.height)
+    }
+    func rect(_ rect: CGRect) -> CGRect {
+        CGRect(origin: point(rect.minX, rect.minY), size: CGSize(width: rect.width / 500 * frame.width, height: rect.height / 700 * frame.height))
+    }
+}
+
+/// Screenshot-only geometry and highlight measurements; no production selection
+/// bounds, PDF accessibility ranges, or app testing hooks are used here.
+private struct ReaderScreenshot {
+    enum Marker { case magenta, cyan }
+    let width: Int
+    let height: Int
+    let screenFrame: CGRect
+    let bytes: [UInt8]
+
+    init(_ screenshot: XCUIScreenshot, screenFrame: CGRect) throws {
+        let image = try XCTUnwrap(UIImage(data: screenshot.pngRepresentation)?.cgImage)
+        width = image.width
+        height = image.height
+        self.screenFrame = screenFrame
+        var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try data.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: image.width, height: image.height,
+                                                 bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                                 space: CGColorSpaceCreateDeviceRGB(),
+                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        bytes = data
+    }
+
+    func bounds(of marker: Marker) -> CGRect? {
+        var minX = width, minY = height, maxX = -1, maxY = -1
+        for y in stride(from: 0, to: height, by: 2) {
+            for x in stride(from: 0, to: width, by: 2) {
+                let index = (y * width + x) * 4
+                let red = bytes[index], green = bytes[index + 1], blue = bytes[index + 2]
+                let matches: Bool
+                switch marker {
+                case .magenta: matches = red > 200 && green < 90 && blue > 200
+                case .cyan: matches = red < 90 && green > 180 && blue > 180
+                }
+                if matches { minX = min(minX, x); minY = min(minY, y); maxX = max(maxX, x); maxY = max(maxY, y) }
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { return nil }
+        return CGRect(x: screenFrame.minX + CGFloat(minX) / CGFloat(width) * screenFrame.width,
+                      y: screenFrame.minY + CGFloat(minY) / CGFloat(height) * screenFrame.height,
+                      width: CGFloat(maxX - minX + 2) / CGFloat(width) * screenFrame.width,
+                      height: CGFloat(maxY - minY + 2) / CGFloat(height) * screenFrame.height)
+    }
+
+    func yellowFraction(in rect: CGRect) -> Double {
+        let minX = max(0, min(width, Int((rect.minX - screenFrame.minX) / screenFrame.width * CGFloat(width))))
+        let maxX = max(0, min(width, Int((rect.maxX - screenFrame.minX) / screenFrame.width * CGFloat(width))))
+        let minY = max(0, min(height, Int((rect.minY - screenFrame.minY) / screenFrame.height * CGFloat(height))))
+        let maxY = max(0, min(height, Int((rect.maxY - screenFrame.minY) / screenFrame.height * CGFloat(height))))
+        guard minX < maxX, minY < maxY else { return -1 }
+        var yellow = 0
+        for y in minY..<maxY {
+            for x in minX..<maxX {
+                let index = (y * width + x) * 4
+                let red = Int(bytes[index]), green = Int(bytes[index + 1]), blue = Int(bytes[index + 2])
+                if red > 170 && green > 150 && red - blue > 25 && green - blue > 20 { yellow += 1 }
+            }
+        }
+        return Double(yellow) / Double((maxX - minX) * (maxY - minY))
     }
 }

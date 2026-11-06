@@ -306,8 +306,18 @@ struct PDFViewWrapper: UIViewRepresentable {
             _ gestureRecognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool {
-            // Allow pinch-to-zoom to work alongside tap gestures
-            return true
+            // PDFKit also installs tap recognizers. Running both zoom handlers
+            // can immediately undo our scale change; pans and pinches may coexist.
+            return !(gestureRecognizer is UITapGestureRecognizer && otherGestureRecognizer is UITapGestureRecognizer)
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            // Give the reader's zoom toggle precedence over PDFKit's native tap
+            // handlers, including recognizers installed in descendant views.
+            gestureRecognizer === doubleTapGesture && otherGestureRecognizer is UITapGestureRecognizer
         }
     }
 }
