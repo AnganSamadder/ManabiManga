@@ -40,8 +40,22 @@ final class TokenizerServiceImpl: TokenizerService {
         let text: String
         let range: NSRange
         let bounds: CGRect
+        let layoutBounds: CGRect
         let fontSize: CGFloat
         var size: CGFloat { max(bounds.width, bounds.height) }
+    }
+    private struct UnreadableGlyph {
+        let offset: Int
+        let fontSize: CGFloat?
+        let survivingExtent: CGFloat?
+
+        func blocks(fontSize reference: CGFloat) -> Bool {
+            // Without font evidence, an unlocatable character may be body text.
+            guard let fontSize else { return true }
+            // A collapsed text matrix can underreport font size. Keep any surviving
+            // geometric extent so an invalid body glyph cannot masquerade as ruby.
+            return max(fontSize, survivingExtent ?? 0) >= reference * 0.65
+        }
     }
     private struct Run {
         let glyphs: [Glyph]
@@ -53,11 +67,13 @@ final class TokenizerServiceImpl: TokenizerService {
     }
     private struct IndexedPage {
         let page: PDFPage // Retain the page so ObjectIdentifier cannot be reused while cached.
+        let rotation: Int
+        let cropBox: CGRect
         let runs: [Run]
         let excludedBounds: [CGRect]
         var segments: [Int: [Segment]] = [:]
     }
-    private enum Direction { case horizontal, vertical }
+    private enum Direction { case right, down, left, up }
 
     private let dictionary: DictionaryService
     private var pages: [ObjectIdentifier: IndexedPage] = [:]
@@ -70,7 +86,7 @@ final class TokenizerServiceImpl: TokenizerService {
     func tokenizeWord(at point: CGPoint, on page: PDFPage) async -> TokenizedWord? {
         guard page.bounds(for: .cropBox).contains(point), Task.isCancelled == false else { return nil }
         let key = ObjectIdentifier(page)
-        if pages[key] == nil {
+        if pages[key]?.rotation != page.rotation || pages[key]?.cropBox != page.bounds(for: .cropBox) {
             pages[key] = makeIndex(on: page)
         }
         recentPages.removeAll { $0 == key }
@@ -112,7 +128,9 @@ final class TokenizerServiceImpl: TokenizerService {
             guard Task.isCancelled == false else { return nil }
             segments = segment(text, candidates: candidates)
             // The page may have been evicted while dictionary work was suspended.
-            pages[key]?.segments[hit.0] = segments
+            if pages[key]?.rotation == index.rotation, pages[key]?.cropBox == index.cropBox {
+                pages[key]?.segments[hit.0] = segments
+            }
         }
         guard let segment = segments.first(where: { NSLocationInRange(offset, $0.range) }),
               let stringRange = Range(segment.range, in: text) else { return nil }
@@ -134,27 +152,27 @@ final class TokenizerServiceImpl: TokenizerService {
     }
 
     private func makeIndex(on page: PDFPage) -> IndexedPage {
-        guard let text = page.string else { return IndexedPage(page: page, runs: [], excludedBounds: []) }
+        let rotation = page.rotation
+        let cropBox = page.bounds(for: .cropBox)
+        // PDF selections use unrotated page coordinates. Only grouping uses the
+        // displayed orientation; hit tests and highlights retain source geometry.
+        let layoutTransform = CGAffineTransform(rotationAngle: -CGFloat(rotation) * .pi / 180)
+        guard let text = page.string else {
+            return IndexedPage(page: page, rotation: rotation, cropBox: cropBox, runs: [], excludedBounds: [])
+        }
         let attributedText = page.attributedString
         var excludedBounds: [CGRect] = []
         var glyphs: [Glyph] = []
+        var unreadableGlyphs: [UnreadableGlyph] = []
         text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .byComposedCharacterSequences) { substring, range, _, _ in
             guard let value = substring else { return }
             if value == "\n" || value == "\r" { return }
             let sourceRange = NSRange(range, in: text)
-            // Range selection and page.string share source offsets, unlike
-            // characterBounds(at:) in PDFs with inserted OCR newlines.
-            guard let selection = page.selection(for: sourceRange),
-                  Self.normalizedSelection(selection.string ?? "") == Self.normalizedSelection(value) else { return }
-            let bounds = selection.bounds(for: page)
-            guard bounds.isNull == false, bounds.isInfinite == false,
-                  bounds.width > 0, bounds.height > 0 else { return }
-            guard value.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) || CharacterSet.nonBaseCharacters.contains($0) || $0.value == 0x3007 || $0.value == 0x30FC || $0.value == 0xFF70 }) else {
-                // Keep punctuation/space geometry for both hit testing and line boundaries.
-                excludedBounds.append(bounds)
-                return
+            let isLexical = value.unicodeScalars.allSatisfy {
+                CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) || CharacterSet.nonBaseCharacters.contains($0)
+                    || $0.value == 0x3007 || $0.value == 0x30FC || $0.value == 0xFF70
             }
-            var fontSize = max(bounds.width, bounds.height)
+            var fontSize: CGFloat?
             if let attributedText, sourceRange.location < attributedText.length {
                 #if canImport(UIKit)
                 if let font = attributedText.attribute(.font, at: sourceRange.location, effectiveRange: nil) as? UIFont { fontSize = font.pointSize }
@@ -162,48 +180,88 @@ final class TokenizerServiceImpl: TokenizerService {
                 if let font = attributedText.attribute(.font, at: sourceRange.location, effectiveRange: nil) as? NSFont { fontSize = font.pointSize }
                 #endif
             }
-            glyphs.append(Glyph(text: value, range: sourceRange, bounds: bounds, fontSize: fontSize))
+            // Range selection and page.string share source offsets, unlike
+            // characterBounds(at:) in PDFs with inserted OCR newlines.
+            guard let selection = page.selection(for: sourceRange),
+                  Self.normalizedSelection(selection.string ?? "") == Self.normalizedSelection(value) else {
+                if isLexical { unreadableGlyphs.append(UnreadableGlyph(offset: sourceRange.location, fontSize: fontSize, survivingExtent: nil)) }
+                return
+            }
+            let bounds = selection.bounds(for: page)
+            guard bounds.isNull == false, bounds.isInfinite == false,
+                  bounds.width > 0, bounds.height > 0 else {
+                if isLexical {
+                    let extent = bounds.width.isFinite && bounds.height.isFinite ? max(bounds.width, bounds.height) : nil
+                    unreadableGlyphs.append(UnreadableGlyph(offset: sourceRange.location, fontSize: fontSize, survivingExtent: extent))
+                }
+                return
+            }
+            guard isLexical else {
+                // Keep punctuation/space geometry for both hit testing and line boundaries.
+                excludedBounds.append(bounds)
+                return
+            }
+            glyphs.append(Glyph(text: value, range: sourceRange, bounds: bounds, layoutBounds: bounds.applying(layoutTransform), fontSize: fontSize ?? max(bounds.width, bounds.height)))
         }
 
         // Source extraction can interleave ruby with body text. Build reading lines
         // spatially, retaining each glyph's independent source range.
-        var horizontal = Array<Int?>(repeating: nil, count: glyphs.count)
-        var vertical = horizontal
+        let separators = excludedBounds.map { $0.applying(layoutTransform) }
+        // A rotated page may contain either upright or sideways source text.
+        // Keep each run in one directed axis rather than reversing midway.
+        let directions: [Direction] = [.right, .down, .left, .up]
+        var edges = directions.map { _ in Array<Int?>(repeating: nil, count: glyphs.count) }
         for a in glyphs.indices {
-            var horizontalScore = CGFloat.infinity, verticalScore = CGFloat.infinity
+            var scores = directions.map { _ in CGFloat.infinity }
+            var nextUnreadableByFont: [CGFloat: Int] = [:]
             for b in glyphs.indices where a != b {
-                for direction in [Direction.horizontal, .vertical] {
-                    guard let score = continuationScore(from: glyphs[a], to: glyphs[b], direction: direction, separators: excludedBounds) else { continue }
-                    if direction == .horizontal, score < horizontalScore { horizontalScore = score; horizontal[a] = b }
-                    if direction == .vertical, score < verticalScore { verticalScore = score; vertical[a] = b }
+                // Missing lexical geometry is a source boundary, not permission
+                // to invent a word by joining the characters on either side.
+                let referenceFont = min(glyphs[a].fontSize, glyphs[b].fontSize)
+                let nextUnreadable: Int
+                if let cached = nextUnreadableByFont[referenceFont] { nextUnreadable = cached }
+                else {
+                    nextUnreadable = unreadableGlyphs.first {
+                        $0.offset >= NSMaxRange(glyphs[a].range) && $0.blocks(fontSize: referenceFont)
+                    }?.offset ?? Int.max
+                    nextUnreadableByFont[referenceFont] = nextUnreadable
+                }
+                if nextUnreadable < glyphs[b].range.location { continue }
+                for d in directions.indices {
+                    guard let score = continuationScore(from: glyphs[a], to: glyphs[b], direction: directions[d], separators: separators),
+                          score < scores[d] else { continue }
+                    scores[d] = score
+                    edges[d][a] = b
                 }
             }
         }
-        func chainLength(_ start: Int, _ edges: [Int?]) -> Int {
+        func chainLength(_ start: Int, _ successors: [Int?]) -> Int {
             var cursor = start, count = 0
-            var seen = Set<Int>()
-            while count < 6, let next = edges[cursor], seen.insert(next).inserted {
+            while count < 6, let next = successors[cursor] {
                 count += 1
                 cursor = next
             }
             return count
         }
         var successors = Array<Int?>(repeating: nil, count: glyphs.count)
+        var chosenDirections = Array<Int?>(repeating: nil, count: glyphs.count)
         for i in glyphs.indices {
-            let h = chainLength(i, horizontal), v = chainLength(i, vertical)
-            if h == 0 { successors[i] = vertical[i] }
-            else if v == 0 { successors[i] = horizontal[i] }
-            else if glyphs[horizontal[i]!].range.location != glyphs[vertical[i]!].range.location {
+            let available = directions.indices.filter { edges[$0][i] != nil }
+            let chosen = available.min { a, b in
+                let nextA = edges[a][i]!, nextB = edges[b][i]!
                 // Adjacent source glyphs provide stronger reading-direction evidence
                 // than the number of nearby rows or columns (e.g. a short horizontal list).
-                successors[i] = glyphs[horizontal[i]!].range.location < glyphs[vertical[i]!].range.location ? horizontal[i] : vertical[i]
+                if glyphs[nextA].range.location != glyphs[nextB].range.location {
+                    return glyphs[nextA].range.location < glyphs[nextB].range.location
+                }
+                let lengthA = chainLength(i, edges[a]), lengthB = chainLength(i, edges[b])
+                if lengthA != lengthB { return lengthA > lengthB }
+                let scoreA = continuationScore(from: glyphs[i], to: glyphs[nextA], direction: directions[a], separators: []) ?? .infinity
+                let scoreB = continuationScore(from: glyphs[i], to: glyphs[nextB], direction: directions[b], separators: []) ?? .infinity
+                return scoreA < scoreB
             }
-            else if h != v { successors[i] = h > v ? horizontal[i] : vertical[i] }
-            else {
-                let hs = continuationScore(from: glyphs[i], to: glyphs[horizontal[i]!], direction: .horizontal, separators: []) ?? .infinity
-                let vs = continuationScore(from: glyphs[i], to: glyphs[vertical[i]!], direction: .vertical, separators: []) ?? .infinity
-                successors[i] = hs < vs ? horizontal[i] : vertical[i]
-            }
+            chosenDirections[i] = chosen
+            successors[i] = chosen.flatMap { edges[$0][i] }
         }
         let destinations = Set(successors.compactMap { $0 })
         let starts = glyphs.indices.filter { destinations.contains($0) == false } + glyphs.indices.filter { destinations.contains($0) }
@@ -211,40 +269,41 @@ final class TokenizerServiceImpl: TokenizerService {
         var runs: [Run] = []
         for start in starts where visited.contains(start) == false {
             var line: [Glyph] = []
-            let edges = horizontal[start] != nil && successors[start] == horizontal[start] ? horizontal : vertical
+            let lineEdges = chosenDirections[start].map { edges[$0] }
             var cursor: Int? = start
             while let current = cursor, visited.insert(current).inserted {
                 line.append(glyphs[current])
-                cursor = edges[current]
+                cursor = lineEdges?[current]
                 if line.count == 160 { runs.append(Run(glyphs: line)); line = [] }
             }
             if line.isEmpty == false { runs.append(Run(glyphs: line)) }
         }
-        return IndexedPage(page: page, runs: runs, excludedBounds: excludedBounds)
+        return IndexedPage(page: page, rotation: rotation, cropBox: cropBox, runs: runs, excludedBounds: excludedBounds)
     }
 
     private func continuationScore(from a: Glyph, to b: Glyph, direction: Direction, separators: [CGRect]) -> CGFloat? {
         guard b.range.location > a.range.location else { return nil }
         let scale = max(a.size, b.size)
         guard scale > 0, min(a.fontSize, b.fontSize) / max(a.fontSize, b.fontSize) >= 0.65 else { return nil }
-        let dx = b.bounds.midX - a.bounds.midX
-        let dy = a.bounds.midY - b.bounds.midY
-        let step: CGFloat, cross: CGFloat
+        let aBounds = a.layoutBounds, bBounds = b.layoutBounds
+        let dx = bBounds.midX - aBounds.midX
+        let dy = aBounds.midY - bBounds.midY
+        let step: CGFloat, cross: CGFloat, gap: CGFloat
         switch direction {
-        case .horizontal:
-            step = dx; cross = abs(dy)
-            guard dx > scale * 0.2, dx <= scale * 1.9, cross <= scale * 0.35,
-                  b.bounds.minX - a.bounds.maxX <= scale * 0.8 else { return nil }
-        case .vertical:
-            step = dy; cross = abs(dx)
-            guard dy > scale * 0.2, dy <= scale * 1.9, cross <= scale * 0.35,
-                  a.bounds.minY - b.bounds.maxY <= scale * 0.8 else { return nil }
+        case .right: step = dx; cross = abs(dy); gap = bBounds.minX - aBounds.maxX
+        case .left: step = -dx; cross = abs(dy); gap = aBounds.minX - bBounds.maxX
+        case .down: step = dy; cross = abs(dx); gap = aBounds.minY - bBounds.maxY
+        case .up: step = -dy; cross = abs(dx); gap = bBounds.minY - aBounds.maxY
         }
+        guard step > scale * 0.2, step <= scale * 1.9, cross <= scale * 0.35,
+              gap <= scale * 0.8 else { return nil }
         for rect in separators {
             let along: CGFloat, across: CGFloat
             switch direction {
-            case .horizontal: along = rect.midX - a.bounds.midX; across = abs(rect.midY - a.bounds.midY)
-            case .vertical: along = a.bounds.midY - rect.midY; across = abs(rect.midX - a.bounds.midX)
+            case .right: along = rect.midX - aBounds.midX; across = abs(rect.midY - aBounds.midY)
+            case .left: along = aBounds.midX - rect.midX; across = abs(rect.midY - aBounds.midY)
+            case .down: along = aBounds.midY - rect.midY; across = abs(rect.midX - aBounds.midX)
+            case .up: along = rect.midY - aBounds.midY; across = abs(rect.midX - aBounds.midX)
             }
             if along > 0, along < step, across < scale * 0.3 { return nil }
         }
@@ -263,12 +322,15 @@ final class TokenizerServiceImpl: TokenizerService {
         var candidates = dictionaryCandidates
         let source = text as NSString
         // Honorifics belong to the following noun in a reading run. Require a
-        // native prefix boundary and a dictionary noun with kanji; do not strip
+        // native prefix boundary and a dictionary noun with kanji evidence. A
+        // kana reading such as はなみ needs at least two characters; do not strip
         // arbitrary kana strings in standalone dictionary lookup.
         for prefix in native where ["お", "ご"].contains(source.substring(with: prefix)) {
             for noun in dictionaryCandidates where noun.range.location == NSMaxRange(prefix) {
                 let nounText = source.substring(with: noun.range)
-                guard nounText.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }),
+                let hasWrittenKanji = nounText.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) }
+                let hasKanjiHeadword = nounText.count >= 2 && noun.result.word.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) }
+                guard hasWrittenKanji || hasKanjiHeadword,
                       noun.result.glosses.contains(where: { $0.partOfSpeech.contains("noun") }) else { continue }
                 var result = noun.result
                 let markedGlosses = result.glosses.map { gloss -> Gloss in
