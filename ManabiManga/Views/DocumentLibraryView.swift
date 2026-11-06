@@ -198,15 +198,6 @@ struct DocumentCardView: View {
                             }
                         }
                 )
-                .simultaneousGesture(
-                    TapGesture()
-                        .onEnded { _ in
-                            // If delete button is showing, tap on delete button area triggers delete
-                            if offset.width < -60 {
-                                onDelete()
-                            }
-                        }
-                )
         }
         .contextMenu {
             Button(role: .destructive) {
