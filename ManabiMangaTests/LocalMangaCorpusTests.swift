@@ -1,0 +1,76 @@
+import Foundation
+import Testing
+import PDFKit
+@testable import ManabiManga
+
+/// Optional private corpus, staged by scripts/run_local_corpus.sh. No manga is bundled or committed.
+@MainActor
+struct LocalMangaCorpusTests {
+    nonisolated static var directory: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ValidationCorpus")
+    }
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.appendingPathComponent(".seed-library").path), "Local simulator library seeding is opt-in"))
+    func seedLocalSimulatorLibrary() async throws {
+        let service = DocumentServiceImpl()
+        let existing = try await service.fetchAllDocuments()
+        let urls = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension.lowercased() == "pdf" && $0.lastPathComponent.hasPrefix("yotsuba") }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        for url in urls.prefix(4) where existing.contains(where: { $0.title == url.deletingPathExtension().lastPathComponent }) == false {
+            let document = try await service.importDocument(from: url)
+            try await service.updateReadingPosition(document.id, page: 3, zoom: 1)
+        }
+        #expect((try await service.fetchAllDocuments()).isEmpty == false)
+    }
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.path), "Stage private PDFs with scripts/run_local_corpus.sh"))
+    func everyPageGlyphMapping() async throws {
+        let urls = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension.lowercased() == "pdf" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        #expect(urls.isEmpty == false)
+        let service = TokenizerServiceImpl()
+        var report: [[String: Any]] = []
+        for url in urls {
+            let document = try #require(PDFDocument(url: url))
+            var glyphCount = 0, recognized = 0, defined = 0, ambiguous = 0, failures = 0, noTextPages = 0
+            var latencies: [Double] = []
+            for pageIndex in 0..<document.pageCount {
+                let page = try #require(document.page(at: pageIndex))
+                let text = page.string ?? ""
+                if text.isEmpty { noTextPages += 1; continue }
+                var glyphs: [(NSRange, CGRect)] = []
+                text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .byComposedCharacterSequences) { substring, range, _, _ in
+                    guard let value = substring, value.range(of: "[\\p{Hiragana}\\p{Katakana}\\p{Han}]", options: .regularExpression) != nil else { return }
+                    let sourceRange = NSRange(range, in: text)
+                    guard let selection = page.selection(for: sourceRange) else { return }
+                    let bounds = selection.bounds(for: page)
+                    if bounds.isNull == false && bounds.isInfinite == false && bounds.width > 0 && bounds.height > 0 { glyphs.append((sourceRange, bounds)) }
+                }
+                for (range, bounds) in glyphs {
+                    glyphCount += 1
+                    let point = CGPoint(x: bounds.midX, y: bounds.midY)
+                    if glyphs.contains(where: { $0.0 != range && $0.1.contains(point) }) { ambiguous += 1; continue }
+                    let start = ContinuousClock.now
+                    let result = await service.tokenizeWord(at: point, on: page)
+                    let duration = start.duration(to: .now)
+                    latencies.append(Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15)
+                    guard let result else { failures += 1; print("CORPUS_NIL", url.lastPathComponent, pageIndex + 1, range, bounds); continue }
+                    recognized += 1
+                    if result.dictionaryResult != nil { defined += 1 }
+                    if result.sourceRanges.contains(where: { NSIntersectionRange($0, range).length > 0 }) == false { failures += 1; print("CORPUS_WRONG_RANGE", url.lastPathComponent, pageIndex + 1, range, result.sourceRanges) }
+                    if TokenizerServiceImpl.normalizedSelection(result.selection.string ?? "") != TokenizerServiceImpl.normalizedSelection(result.surface) { failures += 1 }
+                }
+            }
+            let sorted = latencies.sorted()
+            report.append(["file": url.lastPathComponent, "pages": document.pageCount, "noTextPages": noTextPages,
+                           "japaneseGlyphs": glyphCount, "ambiguousOverlaps": ambiguous, "recognizedTaps": recognized,
+                           "dictionaryBackedTaps": defined, "mappingFailures": failures,
+                           "medianMilliseconds": sorted.isEmpty ? 0 : sorted[sorted.count / 2],
+                           "p95Milliseconds": sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]])
+            #expect(failures == 0, "Mapping failures in \(url.lastPathComponent)")
+        }
+        let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: Self.directory.appendingPathComponent("audit-results.json"))
+        print("LOCAL_CORPUS_AUDIT", String(decoding: data, as: UTF8.self))
+    }
+}

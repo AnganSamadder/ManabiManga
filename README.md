@@ -1,0 +1,48 @@
+# ManabiManga
+
+An iOS reader for Japanese manga PDFs with embedded text and an offline Japanese-English dictionary.
+
+Tap a word to highlight its original characters and see its reading and definitions. The reader handles horizontal and vertical text, compounds, common conjugations, repeated words, and separate furigana. Definitions remain scrollable, and tapping another word replaces the selection.
+
+Image-only PDFs can be read, but word lookup requires an embedded text layer. OCR is not part of the tap flow. Incorrect characters or overlapping boxes in an existing text layer can still limit lookup accuracy. Ambiguous dictionary matches appear as alternative entries.
+
+## Build and test
+
+Open `ManabiManga.xcodeproj` in Xcode. The deployment target is iOS 17.6. This change was verified with Xcode 26 and an iOS 26 simulator.
+
+```sh
+xcodebuild test -project ManabiManga.xcodeproj -scheme ManabiManga \
+  -destination 'platform=iOS Simulator,id=YOUR_SIMULATOR_UDID' \
+  -only-testing:ManabiMangaTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+/usr/bin/python3 -m unittest discover -s scripts -p 'test_*.py' -v
+```
+
+The standard tests generate their own small PDFs. Private corpus tests run only when PDFs have been staged in the simulator. The optional library UI test requires the local corpus library seed and otherwise skips.
+
+## Dictionary
+
+The bundled SQLite database derives from JMdict. The builder indexes all spellings and readings and keeps every English sense, grammatical label, and spelling/reading restriction. Lookups use exact matches and grammatical deinflection. They do not substitute a longer prefix match for an unknown word.
+
+Rebuild from the current JMdict release:
+
+```sh
+/usr/bin/python3 scripts/build_jmdict_db.py
+```
+
+For a reproducible rebuild, pass `--source /path/to/JMdict_e.gz`. The builder validates its output before replacing the bundled database and writes source and database hashes to `ManabiManga/Resources/jmdict.provenance.json`. Rebuild the data when preparing releases to keep the bundled dictionary current.
+
+JMdict copyright belongs to James William Breen and the Electronic Dictionary Research and Development Group. The derived dictionary is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See the [EDRDG licence statement](https://www.edrdg.org/edrdg/licence.html), [JMdict project](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), and [bundled attribution](ManabiManga/Resources/JMDICT-LICENSE.txt). The data licence applies separately from the application code.
+
+## Private manga validation
+
+The [reviewed plan](docs/embedded-text-plan.md) explains the defects and fixes. The [validation notes](docs/validation.md) describe the test scope and limits; the [page-level report](docs/manga-corpus-validation.json) records the corpus results.
+
+To run the simulator corpus check on a dedicated device:
+
+```sh
+scripts/run_local_corpus.sh YOUR_SIMULATOR_UDID /path/to/private/pdfs
+```
+
+The script stages PDFs outside the repository and writes the results beside the input files. To seed the local simulator library for the optional UI test, create `.seed-library` in its `Documents/ValidationCorpus` directory and run `LocalMangaCorpusTests` once.
+
+The macOS audit script compiles with the production dictionary and tokenizer. Its header includes build and execution commands. Manga files, page images, and full extracted text are never included in this repository.

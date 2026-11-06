@@ -1,0 +1,285 @@
+// Compile with the production services, then supply local PDFs or an extraction manifest:
+// swiftc -parse-as-library ManabiManga/Services/{DictionaryService,JapaneseDeinflector,TokenizerService}.swift \
+//   scripts/audit_manga_corpus.swift -o /tmp/audit-manga
+// /tmp/audit-manga --database ManabiManga/Resources/jmdict.db \
+//   --manifest /tmp/manabi-corpus-fixtures/manifest.json --output docs/manga-corpus-validation.json
+// Manga PDFs stay outside the repository. Reports contain filenames, page numbers,
+// offsets and aggregate measurements, never page text or private absolute paths.
+import Foundation
+import PDFKit
+import CryptoKit
+
+private struct Input: Decodable {
+    let file: String
+    let source: String
+    let originalPages: [Int]?
+}
+private struct Timing: Codable {
+    let count: Int
+    let medianMilliseconds: Double
+    let p95Milliseconds: Double
+    let maxMilliseconds: Double
+    init(_ samples: [Double]) {
+        let values = samples.sorted()
+        count = values.count
+        medianMilliseconds = values.isEmpty ? 0 : values[values.count / 2]
+        p95Milliseconds = values.isEmpty ? 0 : values[min(values.count - 1, Int(Double(values.count) * 0.95))]
+        maxMilliseconds = values.last ?? 0
+    }
+}
+private struct Failure: Codable {
+    let page: Int
+    let sourceOffset: Int?
+    let reason: String
+}
+private struct PageReport: Codable {
+    let page: Int
+    var hasEmbeddedText = false
+    var japaneseCharacters = 0
+    var invalidSourceGeometry = 0
+    var ambiguousCenters = 0
+    var resolvedTaps = 0
+    var unresolvedTaps = 0
+    var unresolvedSourceOffsets: [Int] = []
+    var dictionaryBackedTaps = 0
+    var dictionaryMissTaps = 0
+    var blankTaps = 0
+    var failures: [Failure] = []
+    var coldMilliseconds: Double = 0
+    var warmTiming = Timing([])
+}
+private struct DocumentReport: Codable {
+    let filename: String
+    let scope: String
+    let availablePageCount: Int
+    let pages: [PageReport]
+    let error: String?
+}
+private struct ArtifactFingerprint: Codable, Equatable {
+    let filename: String
+    let sha256: String
+    let byteCount: Int
+}
+private struct Report: Codable {
+    let artifacts: [ArtifactFingerprint]
+    let generatedAt: String
+    let environment: String
+    let scope: String
+    let limitations: [String]
+    let documents: [DocumentReport]
+    let totalPages: Int
+    let embeddedTextPages: Int
+    let japaneseCharacters: Int
+    let invalidSourceGeometry: Int
+    let ambiguousCenters: Int
+    let resolvedTaps: Int
+    let unresolvedTaps: Int
+    let dictionaryBackedTaps: Int
+    let dictionaryMissTaps: Int
+    let blankTaps: Int
+    let invariantFailures: Int
+    let coldPageTiming: Timing
+    let warmTapTiming: Timing
+}
+private struct Glyph {
+    let range: NSRange
+    let bounds: CGRect
+    let japanese: Bool
+}
+
+@main
+private struct CorpusAudit {
+    @MainActor static func main() async throws {
+        var args = Array(CommandLine.arguments.dropFirst())
+        func option(_ name: String) -> String? {
+            guard let index = args.firstIndex(of: name), index + 1 < args.count else { return nil }
+            let value = args[index + 1]
+            args.removeSubrange(index...index + 1)
+            return value
+        }
+        guard let database = option("--database"), let output = option("--output") else {
+            fputs("Required: --database PATH --output PATH [--manifest PATH] [PDF ...]\n", stderr)
+            exit(2)
+        }
+        let manifest = option("--manifest")
+        let sourceDirectory = URL(fileURLWithPath: option("--source-directory") ?? "ManabiManga/Services")
+        let artifactURLs = ["DictionaryService.swift", "JapaneseDeinflector.swift", "TokenizerService.swift"]
+            .map { sourceDirectory.appendingPathComponent($0) } + [URL(fileURLWithPath: database)]
+        let fingerprints = try artifactURLs.map(fingerprint)
+        var inputs: [Input] = []
+        if let manifest {
+            inputs = try JSONDecoder().decode([Input].self, from: Data(contentsOf: URL(fileURLWithPath: manifest)))
+        }
+        inputs += args.map { Input(file: $0, source: $0, originalPages: nil) }
+        guard !inputs.isEmpty else {
+            fputs("Supply a manifest or one or more local PDFs.\n", stderr)
+            exit(2)
+        }
+        let dictionary = DictionaryServiceImpl(databaseURL: URL(fileURLWithPath: database))
+        // Initialization errors must fail the audit instead of becoming thousands of misses.
+        guard let reference = await dictionary.lookup("本", lemma: nil),
+              reference.status == .found, !reference.glosses.isEmpty else {
+            fputs("Dictionary unavailable or missing the 本 reference entry.\n", stderr)
+            exit(2)
+        }
+        let tokenizer = TokenizerServiceImpl(dictionary: dictionary)
+        var documents: [DocumentReport] = []
+        var allCold: [Double] = []
+        var allWarm: [Double] = []
+        for input in inputs {
+            let filename = URL(fileURLWithPath: input.source).lastPathComponent
+            guard let document = PDFDocument(url: URL(fileURLWithPath: input.file)) else {
+                documents.append(DocumentReport(filename: filename, scope: "unreadable", availablePageCount: 0,
+                                                pages: [], error: "PDF unavailable or invalid"))
+                continue
+            }
+            if let originals = input.originalPages, originals.count != document.pageCount {
+                throw NSError(domain: "CorpusAudit", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "Manifest page count does not match \(filename)"])
+            }
+            var pageReports: [PageReport] = []
+            for pageIndex in 0..<document.pageCount {
+                guard let page = document.page(at: pageIndex) else { continue }
+                let originalPage = input.originalPages?[pageIndex] ?? pageIndex + 1
+                var report = PageReport(page: originalPage)
+                let source = page.string ?? ""
+                report.hasEmbeddedText = !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                var glyphs: [Glyph] = []
+                source.enumerateSubstrings(in: source.startIndex..<source.endIndex,
+                                           options: .byComposedCharacterSequences) { value, range, _, _ in
+                    guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                    let japanese = containsJapanese(value)
+                    if japanese { report.japaneseCharacters += 1 }
+                    let nsRange = NSRange(range, in: source)
+                    guard let selection = page.selection(for: nsRange),
+                          normalized(selection.string ?? "") == normalized(value) else {
+                        if japanese { report.invalidSourceGeometry += 1 }
+                        return
+                    }
+                    let bounds = selection.bounds(for: page)
+                    guard !bounds.isEmpty, !bounds.isNull, !bounds.isInfinite else {
+                        if japanese { report.invalidSourceGeometry += 1 }
+                        return
+                    }
+                    glyphs.append(Glyph(range: nsRange, bounds: bounds, japanese: japanese))
+                }
+                var warm: [Double] = []
+                var first = true
+                for glyph in glyphs where glyph.japanese {
+                    let point = CGPoint(x: glyph.bounds.midX, y: glyph.bounds.midY)
+                    let overlapping = glyphs.filter { $0.japanese && $0.bounds.contains(point) }
+                    let ambiguous = overlapping.count > 1
+                    if ambiguous { report.ambiguousCenters += 1 }
+                    let start = ProcessInfo.processInfo.systemUptime
+                    let word = await tokenizer.tokenizeWord(at: point, on: page)
+                    let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1_000
+                    if first {
+                        report.coldMilliseconds = elapsed
+                        allCold.append(elapsed)
+                        first = false
+                    } else { warm.append(elapsed); allWarm.append(elapsed) }
+                    guard let word else {
+                        report.unresolvedTaps += 1
+                        report.unresolvedSourceOffsets.append(glyph.range.location)
+                        continue
+                    }
+                    report.resolvedTaps += 1
+                    if let result = word.dictionaryResult, result.status == .found, !result.glosses.isEmpty {
+                        report.dictionaryBackedTaps += 1
+                    } else if let result = await dictionary.lookup(word.surface, lemma: word.lemma),
+                              result.status == .found, !result.glosses.isEmpty {
+                        report.dictionaryBackedTaps += 1
+                    } else { report.dictionaryMissTaps += 1 }
+                    func fail(_ reason: String) {
+                        report.failures.append(Failure(page: originalPage, sourceOffset: glyph.range.location, reason: reason))
+                    }
+                    if normalized(word.selection.string ?? "") != normalized(word.surface) {
+                        fail("Selection text differs from surface")
+                    }
+                    let sourceText = word.sourceRanges.compactMap { range -> String? in
+                        guard let r = Range(range, in: source) else { return nil }
+                        return String(source[r])
+                    }.joined()
+                    if normalized(sourceText) != normalized(word.surface) { fail("Source ranges differ from surface") }
+                    let allowedHits = ambiguous ? overlapping : [glyph]
+                    if !allowedHits.contains(where: { hit in
+                        word.sourceRanges.contains { NSIntersectionRange($0, hit.range).length == hit.range.length }
+                    }) { fail("Selection excludes the tapped glyph") }
+                    if !word.bounds.insetBy(dx: -0.01, dy: -0.01).contains(point) {
+                        fail("Highlight bounds exclude the tapped point")
+                    }
+                    if let result = word.dictionaryResult, result.glosses.isEmpty {
+                        fail("Dictionary-backed selection has no definitions")
+                    }
+                }
+                // Probe a reproducible page grid, excluding all visible source glyphs and
+                // a margin larger than the reader's permitted hit tolerance.
+                let bounds = page.bounds(for: .cropBox)
+                for xFraction in [0.02, 0.25, 0.5, 0.75, 0.98] {
+                    for yFraction in [0.02, 0.25, 0.5, 0.75, 0.98] {
+                        let point = CGPoint(x: bounds.minX + bounds.width * xFraction,
+                                            y: bounds.minY + bounds.height * yFraction)
+                        guard !glyphs.contains(where: { $0.bounds.insetBy(dx: -3, dy: -3).contains(point) }) else { continue }
+                        report.blankTaps += 1
+                        if await tokenizer.tokenizeWord(at: point, on: page) != nil {
+                            report.failures.append(Failure(page: originalPage, sourceOffset: nil,
+                                                           reason: "Blank page point selected a word"))
+                        }
+                    }
+                }
+                report.warmTiming = Timing(warm)
+                pageReports.append(report)
+            }
+            documents.append(DocumentReport(filename: filename,
+                                            scope: input.originalPages == nil ? "all pages" : "extracted pages listed below",
+                                            availablePageCount: document.pageCount, pages: pageReports, error: nil))
+            fputs("Audited \(filename): \(pageReports.count) pages\n", stderr)
+        }
+        let pages = documents.flatMap(\.pages)
+        func total(_ key: KeyPath<PageReport, Int>) -> Int { pages.reduce(0) { $0 + $1[keyPath: key] } }
+        let failures = pages.reduce(0) { $0 + $1.failures.count }
+        guard try artifactURLs.map(fingerprint) == fingerprints else {
+            throw NSError(domain: "CorpusAudit", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "Production sources or dictionary changed during the audit; rebuild and rerun."])
+        }
+        let report = Report(artifacts: fingerprints, generatedAt: ISO8601DateFormatter().string(from: Date()),
+                            environment: ProcessInfo.processInfo.operatingSystemVersionString,
+                            scope: "Production tokenizer and dictionary, direct PDF-coordinate glyph-center taps; UI gestures are verified separately.",
+                            limitations: [
+                                "Source-range invariants verify mapping, not Japanese segmentation or definition semantics.",
+                                "Embedded OCR errors remain source errors; dictionary misses include names, colloquialisms and malformed text.",
+                                "Only listed pages were audited. Extracted-page input is not whole-volume coverage.",
+                                "Overlapping glyph centers may validly resolve to another glyph containing the same point.",
+                                "Cold timing is the first Japanese tap per page; subsequent taps can still initialize other text runs."
+                            ], documents: documents, totalPages: pages.count,
+                            embeddedTextPages: pages.filter(\.hasEmbeddedText).count,
+                            japaneseCharacters: total(\.japaneseCharacters), invalidSourceGeometry: total(\.invalidSourceGeometry),
+                            ambiguousCenters: total(\.ambiguousCenters), resolvedTaps: total(\.resolvedTaps),
+                            unresolvedTaps: total(\.unresolvedTaps), dictionaryBackedTaps: total(\.dictionaryBackedTaps),
+                            dictionaryMissTaps: total(\.dictionaryMissTaps), blankTaps: total(\.blankTaps),
+                            invariantFailures: failures, coldPageTiming: Timing(allCold), warmTapTiming: Timing(allWarm))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(report).write(to: URL(fileURLWithPath: output), options: .atomic)
+        print("Pages: \(pages.count); Japanese characters: \(report.japaneseCharacters); resolved: \(report.resolvedTaps); unresolved: \(report.unresolvedTaps); invariant failures: \(failures)")
+        if failures > 0 || documents.contains(where: { $0.error != nil }) { exit(1) }
+    }
+
+    private static func fingerprint(_ url: URL) throws -> ArtifactFingerprint {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        return ArtifactFingerprint(filename: url.lastPathComponent,
+                                   sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
+                                   byteCount: data.count)
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.components(separatedBy: .whitespacesAndNewlines).joined().precomposedStringWithCanonicalMapping
+    }
+    private static func containsJapanese(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            CharacterSet.letters.contains($0) && ((0x3040...0x30ff).contains($0.value)
+                || (0x3400...0x9fff).contains($0.value) || (0xff66...0xff9f).contains($0.value)
+                || (0x20000...0x323af).contains($0.value))
+        }
+    }
+}
