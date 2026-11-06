@@ -117,7 +117,12 @@ private struct CorpusAudit {
         let fingerprints = try artifactURLs.map(fingerprint)
         var inputs: [Input] = []
         if let manifest {
-            inputs = try JSONDecoder().decode([Input].self, from: Data(contentsOf: URL(fileURLWithPath: manifest)))
+            let manifestURL = URL(fileURLWithPath: manifest).standardizedFileURL
+            let decoded = try JSONDecoder().decode([Input].self, from: Data(contentsOf: manifestURL))
+            inputs = decoded.map {
+                let file = URL(fileURLWithPath: $0.file, relativeTo: manifestURL.deletingLastPathComponent()).standardizedFileURL.path
+                return Input(file: file, source: $0.source, originalPages: $0.originalPages)
+            }
         }
         inputs += args.map { Input(file: $0, source: $0, originalPages: nil) }
         guard !inputs.isEmpty else {

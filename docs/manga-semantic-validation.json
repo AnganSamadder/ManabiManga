@@ -1,8 +1,8 @@
 {
   "failures" : 0,
-  "glyphTaps" : 158,
+  "glyphTaps" : 251,
   "scope" : "Independent visually selected words, exact source ranges, readings and contextual senses",
-  "wordCount" : 49,
+  "wordCount" : 72,
   "words" : [
     {
       "alternativeMatches" : 0,
@@ -295,6 +295,45 @@
       "failures" : [
 
       ],
+      "filename" : "よつばと! vol01 - MKR2PDF.pdf",
+      "glyphTaps" : 5,
+      "page" : 20,
+      "pdfSHA256" : "b42cee3bdb01986dcbb6397df81a5a533151657ee2fe6f7188d3aa477c5f2a58",
+      "primaryMatches" : 5,
+      "requiresPrimary" : true,
+      "surface" : "見つけたら"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol01 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 104,
+      "pdfSHA256" : "b42cee3bdb01986dcbb6397df81a5a533151657ee2fe6f7188d3aa477c5f2a58",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "すずしく"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol01 - MKR2PDF.pdf",
+      "glyphTaps" : 6,
+      "page" : 192,
+      "pdfSHA256" : "b42cee3bdb01986dcbb6397df81a5a533151657ee2fe6f7188d3aa477c5f2a58",
+      "primaryMatches" : 6,
+      "requiresPrimary" : true,
+      "surface" : "鳴きやんだら"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
       "filename" : "よつばと! vol03 - MKR2PDF.pdf",
       "glyphTaps" : 4,
       "page" : 14,
@@ -568,6 +607,58 @@
       "failures" : [
 
       ],
+      "filename" : "よつばと! vol03 - MKR2PDF.pdf",
+      "glyphTaps" : 5,
+      "page" : 14,
+      "pdfSHA256" : "9d5090d1e716242c497c1efdb0705c251a4c1ab40bbd774b34e907c60b7039e0",
+      "primaryMatches" : 5,
+      "requiresPrimary" : true,
+      "surface" : "ものすごく"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol03 - MKR2PDF.pdf",
+      "glyphTaps" : 6,
+      "page" : 148,
+      "pdfSHA256" : "9d5090d1e716242c497c1efdb0705c251a4c1ab40bbd774b34e907c60b7039e0",
+      "primaryMatches" : 6,
+      "requiresPrimary" : false,
+      "surface" : "なくなったら"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol03 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 181,
+      "pdfSHA256" : "9d5090d1e716242c497c1efdb0705c251a4c1ab40bbd774b34e907c60b7039e0",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "濡らさず"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol03 - MKR2PDF.pdf",
+      "glyphTaps" : 3,
+      "page" : 162,
+      "pdfSHA256" : "9d5090d1e716242c497c1efdb0705c251a4c1ab40bbd774b34e907c60b7039e0",
+      "primaryMatches" : 3,
+      "requiresPrimary" : true,
+      "surface" : "小さく"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
       "filename" : "よつばと! vol02 - MKR2PDF.pdf",
       "glyphTaps" : 2,
       "page" : 17,
@@ -640,6 +731,214 @@
       "primaryMatches" : 1,
       "requiresPrimary" : true,
       "surface" : "海"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 3,
+      "page" : 20,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 3,
+      "requiresPrimary" : true,
+      "surface" : "当たる"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 20,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "きびしい"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 80,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "おはなみ"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 80,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "しってる"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 80,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "あんまり"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 3,
+      "page" : 145,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 3,
+      "requiresPrimary" : true,
+      "surface" : "らじお"
+    },
+    {
+      "alternativeMatches" : 4,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 145,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 0,
+      "requiresPrimary" : false,
+      "surface" : "たいそう"
+    },
+    {
+      "alternativeMatches" : 2,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol04 - MKR2PDF.pdf",
+      "glyphTaps" : 2,
+      "page" : 145,
+      "pdfSHA256" : "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "primaryMatches" : 0,
+      "requiresPrimary" : false,
+      "surface" : "いく"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 15,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "ろぼっと"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 15,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "うごいた"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 7,
+      "page" : 80,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 7,
+      "requiresPrimary" : true,
+      "surface" : "カップラーメン"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 3,
+      "page" : 80,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 3,
+      "requiresPrimary" : true,
+      "surface" : "からだ"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 80,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "よくない"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 2,
+      "page" : 140,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 2,
+      "requiresPrimary" : true,
+      "surface" : "本屋"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 140,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "持ってー"
+    },
+    {
+      "alternativeMatches" : 0,
+      "failures" : [
+
+      ],
+      "filename" : "よつばと! vol05 - MKR2PDF.pdf",
+      "glyphTaps" : 4,
+      "page" : 140,
+      "pdfSHA256" : "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "primaryMatches" : 4,
+      "requiresPrimary" : true,
+      "surface" : "しっかり"
     }
   ]
 }

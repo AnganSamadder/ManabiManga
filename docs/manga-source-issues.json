@@ -1,0 +1,29 @@
+{
+  "scope": "Visually reviewed source text-layer issues; the strict audit still fails these inputs.",
+  "documents": [
+    {
+      "filename": "よつばと! vol04 - MKR2PDF.pdf",
+      "sha256": "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "issues": [
+        {
+          "page": 95,
+          "sourceRangeUTF16": [
+            4,
+            1
+          ],
+          "surface": "た",
+          "issue": "zero-width PDFSelection bounds",
+          "selectionBoundsPDF": [
+            91.0,
+            810.12,
+            0.0,
+            38.21799999999996
+          ],
+          "evidence": "On the audited macOS PDFKit build, the exact UTF-16 selection returns the expected text but has zero width. The rendered page contains the printed syllable.",
+          "impact": "A trustworthy glyph-center tap or visible highlight cannot be derived from this range.",
+          "handling": "Keep this geometry failure visible in the audit. Embedded-text lookup skips the unusable range and uses font/remaining-extent evidence to stop joins across damaged body text while preserving separate ruby."
+        }
+      ]
+    }
+  ]
+}

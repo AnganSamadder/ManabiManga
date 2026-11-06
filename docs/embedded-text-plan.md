@@ -45,3 +45,11 @@ The simulator acceptance test must tap real UI coordinates and inspect localized
 The completed service validation covers 1,411 pages, 36,196 lexical glyph taps, and 49 visually reviewed words with 158 constituent taps. All mapping and curated semantic checks pass. Source OCR errors, 2,882 dictionary-miss taps, contextual ambiguity, and the lack of a second positive embedded-text title remain documented limits.
 
 The interaction test reproduced a second zoom defect: PDFKit and the custom double-tap handler could both recognize the same gesture, leaving the page fitted. The custom double tap now takes precedence over competing tap recognizers while pan and pinch behavior remains available. Both simulator interaction scenarios pass, including measured enlargement and lookup on the enlarged page.
+
+## Continued validation and review fixes
+
+Finder downloads made full volumes 4–5 available. Replace their chapter samples without duplicating pages: 1,806 pages across the same 43 inputs. Independent review adds 23 semantic words, bringing the total to 72 words and 251 constituent taps across five volumes.
+
+Reproduce and repair missing conditional, negative and adjective-adverb forms; hiragana loanword spellings; kana honorific nouns; and rotated-PDF reading order. Preserve source geometry for highlights and invalidate cached layout when rotation or crop bounds change. Unusable body glyphs must block invented joins; known small ruby failures must not split the body word. Exact native entries and grammatical inflections must precede katakana conversion, with an explicit regression for よーく versus ヨーク.
+
+Keep the zero-width source range on volume 4 page 95 as a strict audit failure, with its PDF hash and bounds recorded. Produce semantic evidence even when that corpus check fails. Persist source/manifest/report fingerprints, clear stale reports, and resolve relative paths before running validators. Verify highlights through device rotation and actual pinch zoom using orientation-correct full-screen pixels.

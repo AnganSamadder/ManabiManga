@@ -1,7 +1,7 @@
 {
   "pageNumbering": "one-based PDF pages",
   "sourceRangeNumbering": "zero-based UTF-16",
-  "scope": "Visually reviewed contextual word goldens; ambiguous forms may match an explicitly displayed alternative.",
+  "scope": "Visually reviewed words across five Yotsuba volumes; exact source ranges, readings, and contextual senses",
   "documents": [
     {
       "filename": "よつばと! vol01 - MKR2PDF.pdf",
@@ -555,6 +555,103 @@
           "requirePrimary": true,
           "headwords": [
             "仕事"
+          ]
+        },
+        {
+          "page": 20,
+          "surface": "見つけたら",
+          "sourceRanges": [
+            [
+              12,
+              1
+            ],
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ]
+          ],
+          "reading": "みつける",
+          "glossContains": "to find",
+          "requirePrimary": true,
+          "headwords": [
+            "見つける"
+          ]
+        },
+        {
+          "page": 104,
+          "surface": "すずしく",
+          "sourceRanges": [
+            [
+              184,
+              1
+            ],
+            [
+              186,
+              1
+            ],
+            [
+              188,
+              1
+            ],
+            [
+              190,
+              1
+            ]
+          ],
+          "reading": "すずしい",
+          "glossContains": "cool",
+          "requirePrimary": true,
+          "headwords": [
+            "涼しい"
+          ]
+        },
+        {
+          "page": 192,
+          "surface": "鳴きやんだら",
+          "sourceRanges": [
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ],
+            [
+              86,
+              1
+            ],
+            [
+              88,
+              1
+            ],
+            [
+              90,
+              1
+            ]
+          ],
+          "reading": "なきやむ",
+          "glossContains": "stop chirping",
+          "requirePrimary": true,
+          "headwords": [
+            "鳴き止む",
+            "鳴きやむ"
           ]
         }
       ]
@@ -1122,6 +1219,128 @@
             "言う",
             "いう"
           ]
+        },
+        {
+          "page": 14,
+          "surface": "ものすごく",
+          "sourceRanges": [
+            [
+              46,
+              1
+            ],
+            [
+              48,
+              1
+            ],
+            [
+              50,
+              1
+            ],
+            [
+              52,
+              1
+            ],
+            [
+              54,
+              1
+            ]
+          ],
+          "reading": "ものすごい",
+          "glossContains": "tremendous",
+          "requirePrimary": true,
+          "headwords": [
+            "物凄い",
+            "ものすごい"
+          ]
+        },
+        {
+          "page": 148,
+          "surface": "なくなったら",
+          "sourceRanges": [
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ],
+            [
+              32,
+              1
+            ],
+            [
+              34,
+              1
+            ]
+          ],
+          "reading": "なくなる",
+          "glossContains": "be lost",
+          "requirePrimary": false,
+          "headwords": [
+            "無くなる",
+            "なくなる"
+          ]
+        },
+        {
+          "page": 181,
+          "surface": "濡らさず",
+          "sourceRanges": [
+            [
+              38,
+              1
+            ],
+            [
+              40,
+              1
+            ],
+            [
+              42,
+              1
+            ],
+            [
+              44,
+              1
+            ]
+          ],
+          "reading": "ぬらす",
+          "glossContains": "to wet",
+          "requirePrimary": true,
+          "headwords": [
+            "濡らす"
+          ]
+        },
+        {
+          "page": 162,
+          "surface": "小さく",
+          "sourceRanges": [
+            [
+              94,
+              1
+            ],
+            [
+              96,
+              1
+            ],
+            [
+              98,
+              1
+            ]
+          ],
+          "reading": "ちいさい",
+          "glossContains": "small",
+          "requirePrimary": true,
+          "headwords": [
+            "小さい"
+          ]
         }
       ]
     },
@@ -1248,6 +1467,453 @@
             "海"
           ],
           "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol04 - MKR2PDF.pdf",
+      "sha256": "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44",
+      "goldens": [
+        {
+          "page": 20,
+          "surface": "当たる",
+          "sourceRanges": [
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ]
+          ],
+          "reading": "あたる",
+          "glossContains": "strike",
+          "requirePrimary": true,
+          "headwords": [
+            "当たる"
+          ]
+        },
+        {
+          "page": 20,
+          "surface": "きびしい",
+          "sourceRanges": [
+            [
+              98,
+              1
+            ],
+            [
+              100,
+              1
+            ],
+            [
+              102,
+              1
+            ],
+            [
+              104,
+              1
+            ]
+          ],
+          "reading": "きびしい",
+          "glossContains": "strict",
+          "requirePrimary": true,
+          "headwords": [
+            "厳しい"
+          ]
+        },
+        {
+          "page": 80,
+          "surface": "おはなみ",
+          "sourceRanges": [
+            [
+              20,
+              1
+            ],
+            [
+              22,
+              1
+            ],
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ]
+          ],
+          "reading": "はなみ",
+          "glossContains": "flower viewing",
+          "requirePrimary": true,
+          "headwords": [
+            "花見",
+            "お花見"
+          ]
+        },
+        {
+          "page": 80,
+          "surface": "しってる",
+          "sourceRanges": [
+            [
+              56,
+              1
+            ],
+            [
+              58,
+              1
+            ],
+            [
+              60,
+              1
+            ],
+            [
+              62,
+              1
+            ]
+          ],
+          "reading": "しる",
+          "glossContains": "know",
+          "requirePrimary": true,
+          "headwords": [
+            "知る"
+          ]
+        },
+        {
+          "page": 80,
+          "surface": "あんまり",
+          "sourceRanges": [
+            [
+              108,
+              1
+            ],
+            [
+              110,
+              1
+            ],
+            [
+              112,
+              1
+            ],
+            [
+              114,
+              1
+            ]
+          ],
+          "reading": "あんまり",
+          "glossContains": "(not) much",
+          "requirePrimary": true,
+          "headwords": [
+            "余り",
+            "あんまり"
+          ]
+        },
+        {
+          "page": 145,
+          "surface": "らじお",
+          "sourceRanges": [
+            [
+              8,
+              1
+            ],
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ]
+          ],
+          "reading": "ラジオ",
+          "glossContains": "radio",
+          "requirePrimary": true,
+          "headwords": [
+            "ラジオ"
+          ]
+        },
+        {
+          "page": 145,
+          "surface": "たいそう",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ]
+          ],
+          "reading": "たいそう",
+          "glossContains": "physical exercises",
+          "requirePrimary": false,
+          "headwords": [
+            "体操"
+          ]
+        },
+        {
+          "page": 145,
+          "surface": "いく",
+          "sourceRanges": [
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ]
+          ],
+          "reading": "いく",
+          "glossContains": "to go",
+          "requirePrimary": false,
+          "headwords": [
+            "行く"
+          ]
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol05 - MKR2PDF.pdf",
+      "sha256": "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f",
+      "goldens": [
+        {
+          "page": 15,
+          "surface": "ろぼっと",
+          "sourceRanges": [
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ],
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ]
+          ],
+          "reading": "ロボット",
+          "glossContains": "robot",
+          "requirePrimary": true,
+          "headwords": [
+            "ロボット"
+          ]
+        },
+        {
+          "page": 15,
+          "surface": "うごいた",
+          "sourceRanges": [
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ]
+          ],
+          "reading": "うごく",
+          "glossContains": "to move",
+          "requirePrimary": true,
+          "headwords": [
+            "動く"
+          ]
+        },
+        {
+          "page": 80,
+          "surface": "カップラーメン",
+          "sourceRanges": [
+            [
+              110,
+              1
+            ],
+            [
+              112,
+              1
+            ],
+            [
+              114,
+              1
+            ],
+            [
+              116,
+              1
+            ],
+            [
+              118,
+              1
+            ],
+            [
+              120,
+              1
+            ],
+            [
+              122,
+              1
+            ]
+          ],
+          "reading": "カップラーメン",
+          "glossContains": "cup noodles",
+          "requirePrimary": true,
+          "headwords": [
+            "カップラーメン"
+          ]
+        },
+        {
+          "page": 80,
+          "surface": "からだ",
+          "sourceRanges": [
+            [
+              90,
+              1
+            ],
+            [
+              92,
+              1
+            ],
+            [
+              94,
+              1
+            ]
+          ],
+          "reading": "からだ",
+          "glossContains": "body",
+          "requirePrimary": true,
+          "headwords": [
+            "体"
+          ]
+        },
+        {
+          "page": 80,
+          "surface": "よくない",
+          "sourceRanges": [
+            [
+              98,
+              1
+            ],
+            [
+              100,
+              1
+            ],
+            [
+              102,
+              1
+            ],
+            [
+              104,
+              1
+            ]
+          ],
+          "reading": "よい",
+          "glossContains": "good",
+          "requirePrimary": true,
+          "headwords": [
+            "良い",
+            "よい"
+          ]
+        },
+        {
+          "page": 140,
+          "surface": "本屋",
+          "sourceRanges": [
+            [
+              138,
+              1
+            ],
+            [
+              140,
+              1
+            ]
+          ],
+          "reading": "ほんや",
+          "glossContains": "bookstore",
+          "requirePrimary": true,
+          "headwords": [
+            "本屋"
+          ]
+        },
+        {
+          "page": 140,
+          "surface": "持ってー",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ]
+          ],
+          "reading": "もつ",
+          "glossContains": "to hold",
+          "requirePrimary": true,
+          "headwords": [
+            "持つ"
+          ]
+        },
+        {
+          "page": 140,
+          "surface": "しっかり",
+          "sourceRanges": [
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ]
+          ],
+          "reading": "しっかり",
+          "glossContains": "firmly",
+          "requirePrimary": true,
+          "headwords": [
+            "しっかり"
+          ]
         }
       ]
     }

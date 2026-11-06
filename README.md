@@ -21,7 +21,7 @@ The standard tests generate their own small PDFs. Private corpus tests run only 
 
 ## Dictionary
 
-The bundled SQLite database derives from JMdict. The builder indexes all spellings and readings and keeps every English sense, grammatical label, and spelling/reading restriction. Lookups use exact matches and grammatical deinflection. They do not substitute a longer prefix match for an unknown word.
+The bundled SQLite database derives from JMdict. The builder indexes all spellings and readings and keeps every English sense, grammatical label, and spelling/reading restriction. Lookups use exact matches and grammatical deinflection, including conditional, negative, and adjective-adverb forms. Hiragana loanwords can resolve to an exact katakana entry after native matches fail. They do not substitute a longer prefix match for an unknown word.
 
 Rebuild from the current JMdict release:
 
@@ -52,6 +52,6 @@ scripts/run_manga_validation.sh /path/to/private/full-volumes \
   /path/to/private/corpus-manifest.json /tmp/manabi-validation
 ```
 
-The manifest is an array of objects with `file` (local PDF path), `source` (original filename), and optional `originalPages` (one-based page numbers for extracted samples). Full-volume PDFs for semantic checks must keep the filenames and hashes recorded in `docs/manga-semantic-goldens.json`. The wrapper rejects sources changed during the run. The reports cover 1,411 pages and 49 visually reviewed words (158 glyph taps).
+The manifest is an array of objects with `file` (local PDF path), `source` (original filename), and optional `originalPages` (one-based page numbers for extracted samples). Full-volume PDFs for semantic checks must keep the filenames and hashes recorded in `docs/manga-semantic-goldens.json`. The wrapper rejects sources changed during the run. The reports cover 1,806 pages and 72 visually reviewed words (251 glyph taps). PDF paths in the manifest may be absolute or relative to the manifest directory. The run record binds report hashes to the checked source, dictionary, scripts, goldens, manifest, and exit statuses. Existing report files in the output directory are replaced. The current corpus exits 1 for one reviewed zero-width source rectangle; all curated semantic checks pass. See `docs/manga-source-issues.json`.
 
 For the optional two-page interaction UI scenario, create `.seed-reader-ui` alongside `.seed-library` and run `LocalMangaCorpusTests` before `ManabiMangaUITests`. It checks definitions and highlight pixels through replacement, dismissal, page changes, and zoom. Manga files, page images, and full extracted text stay outside Git.
