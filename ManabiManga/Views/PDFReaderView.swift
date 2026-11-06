@@ -32,6 +32,7 @@ struct PDFReaderView: View {
                     result: result,
                     anchorBounds: viewModel.wordAnchorBounds,
                     fontSize: viewModel.popoverFontSize,
+                    surface: viewModel.selectedWord?.surface,
                     onDismiss: {
                         viewModel.dismissPopover()
                     }
@@ -79,6 +80,9 @@ struct PDFReaderView: View {
         }
         .task {
             await viewModel.loadPDF()
+        }
+        .onDisappear {
+            viewModel.dismissPopover()
         }
     }
     
@@ -128,8 +132,18 @@ struct PDFReaderView: View {
             document: pdfDocument,
             currentPage: $viewModel.currentPage,
             zoomLevel: $viewModel.zoomLevel,
+            selectedWord: viewModel.selectedWord,
             onWordTap: { point, page in
                 viewModel.handleWordTap(at: point, on: page)
+            },
+            onPageChange: {
+                viewModel.dismissPopover()
+            },
+            onBlankTap: {
+                viewModel.dismissPopover()
+            },
+            onSelectionBoundsChange: { bounds in
+                viewModel.wordAnchorBounds = bounds
             }
         )
         .ignoresSafeArea(edges: .bottom)

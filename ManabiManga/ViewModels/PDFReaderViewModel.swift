@@ -12,9 +12,17 @@ import Combine
 
 @MainActor
 class PDFReaderViewModel: ObservableObject {
-    @Published var currentPage: Int = 0
+    @Published var currentPage: Int = 0 {
+        didSet {
+            if currentPage != oldValue { dismissPopover() }
+        }
+    }
     @Published var zoomLevel: CGFloat = 1.0
-    @Published var pdfDocument: PDFDocument?
+    @Published var pdfDocument: PDFDocument? {
+        didSet {
+            if pdfDocument !== oldValue { dismissPopover() }
+        }
+    }
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var showError = false
@@ -31,6 +39,8 @@ class PDFReaderViewModel: ObservableObject {
     private let settingsService: SettingsService
     private var cancellables = Set<AnyCancellable>()
     private var saveTask: Task<Void, Never>?
+    private var lookupTask: Task<Void, Never>?
+    private var lookupID = UUID()
     
     var popoverFontSize: PopoverFontSize {
         settingsService.popoverFontSize
@@ -38,18 +48,19 @@ class PDFReaderViewModel: ObservableObject {
     
     init(document: Document, 
          documentService: DocumentService = DocumentServiceImpl(),
-         tokenizerService: TokenizerService = TokenizerServiceImpl(),
-         dictionaryService: DictionaryService = DictionaryServiceImpl(),
+         tokenizerService: TokenizerService? = nil,
+         dictionaryService: DictionaryService = DictionaryServiceImpl.shared,
          settingsService: SettingsService = SettingsServiceImpl()) {
         self.document = document
         self.documentService = documentService
-        self.tokenizerService = tokenizerService
+        self.tokenizerService = tokenizerService ?? TokenizerServiceImpl(dictionary: dictionaryService)
         self.dictionaryService = dictionaryService
         self.settingsService = settingsService
         
         // Initialize with saved reading position
         self.currentPage = Int(document.currentPage)
-        self.zoomLevel = CGFloat(document.zoomLevel > 0 ? document.zoomLevel : 1.0)
+        let savedZoom = CGFloat(document.zoomLevel)
+        self.zoomLevel = savedZoom.isFinite && savedZoom > 0 ? savedZoom : 1.0
         
         // Observe changes to save reading position
         setupObservers()
@@ -58,6 +69,7 @@ class PDFReaderViewModel: ObservableObject {
     deinit {
         // Save reading position when view model is deallocated
         saveTask?.cancel()
+        lookupTask?.cancel()
     }
     
     // MARK: - Setup
@@ -105,73 +117,70 @@ class PDFReaderViewModel: ObservableObject {
         }
     }
     
-    func handleWordTap(at point: CGPoint, on page: PDFPage) {
-        Task {
-            // Show loading state if lookup takes longer than 200ms
-            let loadingTask = Task {
-                try? await Task.sleep(nanoseconds: 200_000_000) // 200ms
-                if !Task.isCancelled {
-                    await MainActor.run {
-                        self.isLookingUp = true
-                    }
-                }
+    @discardableResult
+    func handleWordTap(at point: CGPoint, on page: PDFPage) -> Task<Void, Never> {
+        dismissPopover()
+        let requestID = lookupID
+        let requestedPage = currentPage
+        let task = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            let loadingTask = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(200)) }
+                catch { return }
+                guard let self, self.lookupID == requestID else { return }
+                self.isLookingUp = true
             }
-            
             defer {
                 loadingTask.cancel()
-                self.isLookingUp = false
+                if self.lookupID == requestID {
+                    self.isLookingUp = false
+                    self.lookupTask = nil
+                }
             }
-            
-            // Use tokenizer service to identify the word at the tap point
-            guard let tokenizedWord = await tokenizerService.tokenizeWord(at: point, on: page) else {
-                print("No word found at tap point")
-                self.selectedWord = nil
-                self.showDefinitionPopover = false
-                return
-            }
-            
-            self.selectedWord = tokenizedWord
-            self.wordAnchorBounds = tokenizedWord.bounds
-            
-            // Log for debugging
-            print("Tokenized word: \(tokenizedWord.surface)")
-            if let lemma = tokenizedWord.lemma {
-                print("Lemma: \(lemma)")
-            }
-            
-            // Perform dictionary lookup
-            let result = await dictionaryService.lookup(tokenizedWord.surface, lemma: tokenizedWord.lemma)
-            
-            // Always show popover with result (even if nil, we'll show a helpful message)
-            if let result = result {
-                self.dictionaryResult = result
-                self.showDefinitionPopover = true
-                print("✅ Dictionary lookup successful: \(result.word)")
-                print("📍 Popover will show at bounds: \(self.wordAnchorBounds)")
+
+            let word = await self.tokenizerService.tokenizeWord(at: point, on: page)
+            guard !Task.isCancelled, self.lookupID == requestID,
+                  self.currentPage == requestedPage else { return }
+            guard let word else { return }
+
+            // The wrapper paints this selection before the definition finishes loading.
+            self.selectedWord = word
+            let result: DictionaryResult?
+            if let resolved = word.dictionaryResult {
+                result = resolved
             } else {
-                // Show generic "not found" message
-                self.dictionaryResult = DictionaryResult(
-                    word: tokenizedWord.surface,
-                    reading: "",
-                    glosses: [Gloss(definition: "Definition not found", partOfSpeech: [])],
-                    source: .local
-                )
-                self.showDefinitionPopover = true
-                print("⚠️ Dictionary lookup returned nil - showing 'not found' popover")
-                print("📍 Popover will show at bounds: \(self.wordAnchorBounds)")
+                result = await self.dictionaryService.lookup(word.surface, lemma: word.lemma)
             }
+            guard !Task.isCancelled, self.lookupID == requestID,
+                  self.currentPage == requestedPage else { return }
+            self.dictionaryResult = result ?? DictionaryResult(
+                word: word.surface,
+                reading: "",
+                glosses: [],
+                source: .local,
+                status: .notFound
+            )
+            self.showDefinitionPopover = true
         }
+        lookupTask = task
+        return task
     }
-    
+
     func dismissPopover() {
+        lookupID = UUID()
+        lookupTask?.cancel()
+        lookupTask = nil
+        isLookingUp = false
         showDefinitionPopover = false
         dictionaryResult = nil
         selectedWord = nil
+        wordAnchorBounds = .zero
     }
-    
+
     // MARK: - Private Methods
     
     private func saveReadingPosition(page: Int, zoom: CGFloat) {
+        guard zoom.isFinite, zoom > 0 else { return }
         // Cancel any pending save task
         saveTask?.cancel()
         

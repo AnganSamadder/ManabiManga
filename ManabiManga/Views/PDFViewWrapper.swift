@@ -13,7 +13,11 @@ struct PDFViewWrapper: UIViewRepresentable {
     let document: PDFDocument
     @Binding var currentPage: Int
     @Binding var zoomLevel: CGFloat
+    var selectedWord: TokenizedWord? = nil
     var onWordTap: ((CGPoint, PDFPage) -> Void)?
+    var onPageChange: (() -> Void)? = nil
+    var onBlankTap: (() -> Void)? = nil
+    var onSelectionBoundsChange: ((CGRect) -> Void)? = nil
     
     func makeUIView(context: Context) -> PDFView {
         let pdfView = PDFView()
@@ -65,6 +69,9 @@ struct PDFViewWrapper: UIViewRepresentable {
     }
     
     func updateUIView(_ pdfView: PDFView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.isUpdatingView = true
+        defer { context.coordinator.isUpdatingView = false }
         // Update document if changed
         if pdfView.document != document {
             pdfView.document = document
@@ -84,8 +91,16 @@ struct PDFViewWrapper: UIViewRepresentable {
            let newPage = document.page(at: currentPage) {
             pdfView.go(to: newPage)
         }
+        context.coordinator.updateSelection(in: pdfView)
     }
-    
+
+    static func dismantleUIView(_ pdfView: PDFView, coordinator: Coordinator) {
+        coordinator.stopTrackingSelection()
+        NotificationCenter.default.removeObserver(coordinator)
+        pdfView.highlightedSelections = nil
+        pdfView.delegate = nil
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
@@ -96,6 +111,7 @@ struct PDFViewWrapper: UIViewRepresentable {
             target: context.coordinator,
             action: #selector(Coordinator.handleTap(_:))
         )
+        tapGesture.cancelsTouchesInView = false
         tapGesture.numberOfTapsRequired = 1
         tapGesture.delegate = context.coordinator
         pdfView.addGestureRecognizer(tapGesture)
@@ -123,6 +139,54 @@ struct PDFViewWrapper: UIViewRepresentable {
         var parent: PDFViewWrapper
         var tapGesture: UITapGestureRecognizer?
         var doubleTapGesture: UITapGestureRecognizer?
+        var isUpdatingView = false
+        private weak var pdfView: PDFView?
+        private var displayLink: CADisplayLink?
+        private var displayedSelection: PDFSelection?
+        private var lastAnchorBounds: CGRect?
+
+        func updateSelection(in pdfView: PDFView) {
+            self.pdfView = pdfView
+            guard let word = parent.selectedWord,
+                  let page = word.selection.pages.first,
+                  page.document === pdfView.document,
+                  page === pdfView.currentPage else {
+                pdfView.highlightedSelections = nil
+                displayedSelection = nil
+                stopTrackingSelection()
+                return
+            }
+            if displayedSelection !== word.selection {
+                word.selection.color = UIColor.systemYellow.withAlphaComponent(0.4)
+                pdfView.highlightedSelections = [word.selection]
+                displayedSelection = word.selection
+                lastAnchorBounds = nil
+            }
+            if displayLink == nil {
+                let link = CADisplayLink(target: self, selector: #selector(updateAnchorBounds))
+                link.preferredFramesPerSecond = 15
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            }
+        }
+
+        func stopTrackingSelection() {
+            displayLink?.invalidate()
+            displayLink = nil
+            lastAnchorBounds = nil
+        }
+
+        @objc private func updateAnchorBounds() {
+            guard let pdfView, let selection = displayedSelection,
+                  let page = selection.pages.first,
+                  page === pdfView.currentPage,
+                  parent.selectedWord?.selection === selection else { return }
+            // PDFView converts rotation, crop-box origin, zoom and scrolling together.
+            let bounds = pdfView.convert(selection.bounds(for: page), from: page)
+            guard bounds != lastAnchorBounds else { return }
+            lastAnchorBounds = bounds
+            parent.onSelectionBoundsChange?(bounds)
+        }
         
         init(_ parent: PDFViewWrapper) {
             self.parent = parent
@@ -131,6 +195,7 @@ struct PDFViewWrapper: UIViewRepresentable {
         deinit {
             // Remove notification observers
             NotificationCenter.default.removeObserver(self)
+            displayLink?.invalidate()
         }
         
         // MARK: - Gesture Handlers
@@ -138,58 +203,73 @@ struct PDFViewWrapper: UIViewRepresentable {
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let pdfView = gesture.view as? PDFView else { return }
             
-            let location = gesture.location(in: pdfView)
-            
-            // Convert to PDF page coordinates
-            guard let page = pdfView.page(for: location, nearest: true) else { return }
-            let pagePoint = pdfView.convert(location, to: page)
-            
-            // Call the tap callback
-            parent.onWordTap?(pagePoint, page)
+            handleTap(at: gesture.location(in: pdfView), in: pdfView)
         }
-        
-        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-            guard let pdfView = gesture.view as? PDFView else { return }
-            
-            // Toggle between fit-to-screen and zoomed-in
-            let currentScale = pdfView.scaleFactor
-            let minScale = pdfView.minScaleFactor
-            let maxScale = pdfView.maxScaleFactor
-            
-            let targetScale: CGFloat
-            if abs(currentScale - minScale) < 0.1 {
-                // Currently at min scale (fit to screen), zoom in to 2x
-                targetScale = min(minScale * 2.0, maxScale)
-            } else {
-                // Currently zoomed, return to fit to screen
-                targetScale = minScale
+
+        func handleTap(at location: CGPoint, in pdfView: PDFView) {
+            guard let page = pdfView.page(for: location, nearest: false) else {
+                parent.onBlankTap?()
+                return
             }
-            
-            // Animate zoom
+            parent.onWordTap?(pdfView.convert(location, to: page), page)
+        }
+
+        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+            guard let pdfView = gesture.view as? PDFView,
+                  let fitScale = Self.fittedScale(for: pdfView) else { return }
+            let zoomIn = pdfView.scaleFactor <= fitScale * 1.1
+            let targetScale = zoomIn ? fitScale * 2 : fitScale
+
+            // PDFKit's minimum can be zero; it is a limit, not the fitted scale.
+            // Establish valid bounds before assigning scaleFactor, which PDFKit clamps.
+            pdfView.maxScaleFactor = fitScale * 4
+            pdfView.minScaleFactor = fitScale
             UIView.animate(withDuration: 0.3) {
                 pdfView.scaleFactor = targetScale
             }
-            
-            // Update binding
+            if !zoomIn { pdfView.autoScales = true }
+            let appliedScale = pdfView.scaleFactor
+            guard appliedScale.isFinite, appliedScale > 0 else { return }
             DispatchQueue.main.async {
-                self.parent.zoomLevel = targetScale
+                self.parent.zoomLevel = appliedScale
             }
         }
-        
+
+        private static func fittedScale(for pdfView: PDFView) -> CGFloat? {
+            let fit = pdfView.scaleFactorForSizeToFit
+            if fit.isFinite, fit > 0 { return fit }
+            // PDFKit can report zero before its page-view-controller layout completes.
+            guard let page = pdfView.currentPage else { return nil }
+            let bounds = page.bounds(for: pdfView.displayBox)
+            let rotated = abs(page.rotation % 180) == 90
+            let width = rotated ? bounds.height : bounds.width
+            let height = rotated ? bounds.width : bounds.height
+            guard width > 0, height > 0 else { return nil }
+            let fallback = min(pdfView.bounds.width / width, pdfView.bounds.height / height)
+            return fallback.isFinite && fallback > 0 ? fallback : nil
+        }
+
         // MARK: - Notification Handlers
         
         @objc func handleScaleChanged(_ notification: Notification) {
             guard let pdfView = notification.object as? PDFView else { return }
             
-            // Update zoom level binding when scale changes (pinch-to-zoom, double-tap, etc.)
+            let scale = pdfView.scaleFactor
+            guard scale.isFinite, scale > 0 else { return }
+            // Capture the validated value; PDFKit may change again before the binding update.
             DispatchQueue.main.async {
-                self.parent.zoomLevel = pdfView.scaleFactor
+                self.parent.zoomLevel = scale
             }
         }
         
         @objc func handlePageChanged(_ notification: Notification) {
             guard let pdfView = notification.object as? PDFView else { return }
             
+            guard !isUpdatingView else { return }
+            pdfView.highlightedSelections = nil
+            displayedSelection = nil
+            stopTrackingSelection()
+            parent.onPageChange?()
             // Update current page when user navigates
             if let currentPage = pdfView.currentPage,
                let pageIndex = pdfView.document?.index(for: currentPage) {
