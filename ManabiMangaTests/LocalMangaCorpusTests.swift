@@ -73,6 +73,25 @@ struct LocalMangaCorpusTests {
         #expect(PDFDocument(data: data)?.pageCount == 2)
     }
 
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.appendingPathComponent(".seed-reader-ui").path), "Disposable library fixtures are opt-in"))
+    func seedSwipeDeletionFixtures() async throws {
+        let service = DocumentServiceImpl()
+        let existingTitles = Set(try await service.fetchAllDocuments().map(\.title))
+        for title in ["Scroll fixture Alpha", "Scroll fixture Beta", "Scroll fixture Gamma", "Keep deletion QA", "Swipe deletion QA"] where !existingTitles.contains(title) {
+            let format = UIGraphicsPDFRendererFormat()
+            format.documentInfo = [kCGPDFContextTitle as String: title]
+            let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700), format: format).pdfData { context in
+                context.beginPage()
+                (title as NSString).draw(at: CGPoint(x: 40, y: 80), withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
+            }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(title + ".pdf")
+            try data.write(to: url, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let document = try await service.importDocument(from: url)
+            #expect(document.title == title)
+        }
+    }
+
     @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.path), "Stage private PDFs with scripts/run_local_corpus.sh"))
     func everyPageGlyphMapping() async throws {
         let urls = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)

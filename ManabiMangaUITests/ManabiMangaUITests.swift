@@ -12,6 +12,10 @@ final class ManabiMangaUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let manga = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "yotsuba-v04-pages")).firstMatch
+        for _ in 0..<6 {
+            if manga.exists { break }
+            app.swipeUp()
+        }
         guard manga.waitForExistence(timeout: 5) else {
             throw XCTSkip("Seed the optional private corpus library before running this UI scenario.")
         }
@@ -26,6 +30,42 @@ final class ManabiMangaUITests: XCTestCase {
             XCTAssertGreaterThan(try readerBrightPixelFraction(app.screenshot()), 0.05,
                                  "Double-tap zoom must preserve rendered page content")
         }
+    }
+
+    @MainActor
+    func testSwipedLibraryCardDeletesOnlyItsDocument() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let title = "Swipe deletion QA"
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        guard card.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Run LocalMangaCorpusTests.seedSwipeDeletionFixtures on the dedicated QA simulator first.")
+        }
+        let kept = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep deletion QA")).firstMatch
+        // The five synthetic library fixtures provide enough content to scroll.
+        // Drag on the card itself to catch a swipe recognizer blocking scrolling.
+        let initialY = card.frame.minY
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: XCUIGestureVelocity(rawValue: 200), thenHoldForDuration: 0.2)
+        XCTAssertLessThan(card.frame.minY, initialY - 30, "Dragging vertically on a card must scroll the library")
+        card.tap()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "Normal card taps must still open the reader")
+        app.navigationBars.buttons["Library"].tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.swipeLeft()
+        let delete = app.buttons["Delete " + title]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Swiping must reveal an actionable delete control")
+        delete.tap()
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: card)
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
+        XCTAssertTrue(app.navigationBars["Library"].exists, "Deleting must not open the reader")
+        XCTAssertTrue(kept.exists, "Deleting one card must preserve its neighbor")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        XCTAssertFalse(card.exists, "The deletion must persist after relaunch")
+        if !kept.exists { app.swipeUp() }
+        XCTAssertTrue(kept.exists)
     }
 
     @MainActor

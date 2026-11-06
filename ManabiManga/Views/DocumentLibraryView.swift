@@ -135,14 +135,13 @@ struct DocumentLibraryView: View {
                 
                 // Standalone documents
                 ForEach(viewModel.standaloneDocuments, id: \.id) { document in
-                    NavigationLink(value: document) {
-                        DocumentCardView(document: document, onDelete: {
-                            Task {
-                                await viewModel.deleteDocument(document)
-                            }
-                        })
-                    }
-                    .buttonStyle(.plain)
+                    DocumentCardView(document: document, onOpen: {
+                        selectedDocument = document
+                    }, onDelete: {
+                        Task {
+                            await viewModel.deleteDocument(document)
+                        }
+                    })
                 }
             }
             .padding()
@@ -160,9 +159,10 @@ struct DocumentLibraryView: View {
 
 struct DocumentCardView: View {
     let document: Document
+    let onOpen: () -> Void
     let onDelete: () -> Void
     @State private var offset: CGSize = .zero
-    @State private var isDragging = false
+    @State private var didDrag = false
     
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -172,21 +172,35 @@ struct DocumentCardView: View {
             }
             
             // Main card content
-            cardContent
+            Button {
+                guard !didDrag else { return }
+                if offset.width < 0 {
+                    withAnimation(.spring()) { offset = .zero }
+                } else {
+                    onOpen()
+                }
+            } label: {
+                cardContent
+            }
+                .buttonStyle(LibraryCardButtonStyle(onPress: { didDrag = false }))
                 .offset(x: offset.width)
-                .gesture(
-                    DragGesture()
+                .accessibilityAction {
+                    onOpen()
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 20)
                         .onChanged { gesture in
-                            // Only allow left swipe (negative offset)
-                            if gesture.translation.width < 0 {
-                                isDragging = true
+                            // A simultaneous drag leaves vertical library scrolling
+                            // available, while its release must not activate the card.
+                            didDrag = true
+                            if gesture.translation.width < 0 && abs(gesture.translation.width) > abs(gesture.translation.height) {
                                 offset = CGSize(width: max(gesture.translation.width, -80), height: 0)
                             }
                         }
                         .onEnded { gesture in
-                            isDragging = false
-                            if gesture.translation.width < -60 {
-                                // Swipe threshold met - trigger delete
+                            didDrag = true
+                            if gesture.translation.width < -60 && abs(gesture.translation.width) > abs(gesture.translation.height) {
+                                // Keep the delete action revealed until it is tapped
                                 withAnimation(.spring()) {
                                     offset = CGSize(width: -80, height: 0)
                                 }
@@ -248,20 +262,35 @@ struct DocumentCardView: View {
     private var deleteBackground: some View {
         HStack {
             Spacer()
-            VStack {
+            Button(role: .destructive, action: onDelete) {
                 Image(systemName: "trash.fill")
                     .foregroundColor(.white)
                     .font(.title2)
+                    .frame(width: 80)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.red)
+                    .cornerRadius(8)
+                    .contentShape(Rectangle())
             }
-            .frame(width: 80)
-            .frame(maxHeight: .infinity)
-            .background(Color.red)
-            .cornerRadius(8)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete \(document.title)")
         }
     }
 }
 
 
+
+private struct LibraryCardButtonStyle: ButtonStyle {
+    let onPress: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, pressed in
+                // A fresh press may open the card even after a preceding drag.
+                if pressed { onPress() }
+            }
+    }
+}
 
 #Preview {
     DocumentLibraryView()
