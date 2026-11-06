@@ -1,0 +1,1255 @@
+{
+  "pageNumbering": "one-based PDF pages",
+  "sourceRangeNumbering": "zero-based UTF-16",
+  "scope": "Visually reviewed contextual word goldens; ambiguous forms may match an explicitly displayed alternative.",
+  "documents": [
+    {
+      "filename": "よつばと! vol01 - MKR2PDF.pdf",
+      "sha256": "b42cee3bdb01986dcbb6397df81a5a533151657ee2fe6f7188d3aa477c5f2a58",
+      "goldens": [
+        {
+          "page": 12,
+          "surface": "いっぱい",
+          "sourceRanges": [
+            [
+              42,
+              1
+            ],
+            [
+              44,
+              1
+            ],
+            [
+              46,
+              1
+            ],
+            [
+              48,
+              1
+            ]
+          ],
+          "reading": "いっぱい",
+          "glossContains": "many",
+          "requirePrimary": true,
+          "headwords": [
+            "一杯"
+          ]
+        },
+        {
+          "page": 12,
+          "surface": "お店",
+          "sourceRanges": [
+            [
+              66,
+              1
+            ],
+            [
+              68,
+              1
+            ]
+          ],
+          "reading": "おみせ",
+          "glossContains": "shop",
+          "requirePrimary": true,
+          "headwords": [
+            "お店"
+          ]
+        },
+        {
+          "page": 12,
+          "surface": "もうすぐ",
+          "sourceRanges": [
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ],
+            [
+              10,
+              1
+            ]
+          ],
+          "reading": "もうすぐ",
+          "glossContains": "soon",
+          "requirePrimary": true,
+          "headwords": [
+            "もうすぐ",
+            "もう直ぐ"
+          ]
+        },
+        {
+          "page": 76,
+          "surface": "名前",
+          "sourceRanges": [
+            [
+              94,
+              1
+            ],
+            [
+              96,
+              1
+            ]
+          ],
+          "reading": "なまえ",
+          "glossContains": "name",
+          "requirePrimary": true,
+          "headwords": [
+            "名前"
+          ]
+        },
+        {
+          "page": 76,
+          "surface": "おぼえて",
+          "sourceRanges": [
+            [
+              98,
+              1
+            ],
+            [
+              100,
+              1
+            ],
+            [
+              102,
+              1
+            ],
+            [
+              104,
+              1
+            ]
+          ],
+          "reading": "おぼえる",
+          "glossContains": "remember",
+          "requirePrimary": true,
+          "headwords": [
+            "覚える"
+          ]
+        },
+        {
+          "page": 76,
+          "surface": "きれい",
+          "sourceRanges": [
+            [
+              84,
+              1
+            ],
+            [
+              86,
+              1
+            ],
+            [
+              88,
+              1
+            ]
+          ],
+          "reading": "きれい",
+          "glossContains": "beautiful",
+          "requirePrimary": true,
+          "headwords": [
+            "綺麗"
+          ]
+        },
+        {
+          "page": 105,
+          "surface": "おれい",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "reading": "おれい",
+          "glossContains": "thanks",
+          "requirePrimary": true,
+          "headwords": [
+            "お礼"
+          ]
+        },
+        {
+          "page": 105,
+          "surface": "かいて",
+          "sourceRanges": [
+            [
+              20,
+              1
+            ],
+            [
+              22,
+              1
+            ],
+            [
+              24,
+              1
+            ]
+          ],
+          "reading": "かく",
+          "glossContains": "draw",
+          "requirePrimary": false,
+          "headwords": [
+            "書く",
+            "描く"
+          ]
+        },
+        {
+          "page": 105,
+          "surface": "くれた",
+          "sourceRanges": [
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ]
+          ],
+          "reading": "くれる",
+          "glossContains": "for",
+          "requirePrimary": true,
+          "headwords": [
+            "くれる"
+          ]
+        },
+        {
+          "page": 140,
+          "surface": "奥さん",
+          "sourceRanges": [
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ],
+            [
+              14,
+              1
+            ]
+          ],
+          "reading": "おくさん",
+          "glossContains": "wife",
+          "requirePrimary": true,
+          "headwords": [
+            "奥さん"
+          ]
+        },
+        {
+          "page": 140,
+          "surface": "父方",
+          "sourceRanges": [
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ]
+          ],
+          "reading": "ちちかた",
+          "glossContains": "paternal",
+          "requirePrimary": true,
+          "headwords": [
+            "父方"
+          ]
+        },
+        {
+          "page": 140,
+          "surface": "先祖",
+          "sourceRanges": [
+            [
+              34,
+              1
+            ],
+            [
+              36,
+              1
+            ]
+          ],
+          "reading": "せんぞ",
+          "glossContains": "ancestor",
+          "requirePrimary": true,
+          "headwords": [
+            "先祖"
+          ]
+        },
+        {
+          "page": 140,
+          "surface": "冗談",
+          "sourceRanges": [
+            [
+              40,
+              1
+            ],
+            [
+              42,
+              1
+            ]
+          ],
+          "reading": "じょうだん",
+          "glossContains": "joke",
+          "requirePrimary": true,
+          "headwords": [
+            "冗談"
+          ]
+        },
+        {
+          "page": 180,
+          "surface": "クーラー",
+          "sourceRanges": [
+            [
+              42,
+              1
+            ],
+            [
+              44,
+              1
+            ],
+            [
+              46,
+              1
+            ],
+            [
+              48,
+              1
+            ]
+          ],
+          "reading": "クーラー",
+          "glossContains": "air conditioner",
+          "requirePrimary": true,
+          "headwords": [
+            "クーラー"
+          ]
+        },
+        {
+          "page": 180,
+          "surface": "必要",
+          "sourceRanges": [
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "reading": "ひつよう",
+          "glossContains": "necessary",
+          "requirePrimary": true,
+          "headwords": [
+            "必要"
+          ]
+        },
+        {
+          "page": 180,
+          "surface": "ありません",
+          "sourceRanges": [
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ],
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ]
+          ],
+          "reading": "ある",
+          "glossContains": "exist",
+          "requirePrimary": true,
+          "headwords": [
+            "ある"
+          ]
+        },
+        {
+          "page": 180,
+          "surface": "高い",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ]
+          ],
+          "reading": "たかい",
+          "glossContains": "expensive",
+          "requirePrimary": true,
+          "headwords": [
+            "高い"
+          ]
+        },
+        {
+          "page": 180,
+          "surface": "聞こえる",
+          "sourceRanges": [
+            [
+              88,
+              1
+            ],
+            [
+              90,
+              1
+            ],
+            [
+              92,
+              1
+            ],
+            [
+              94,
+              1
+            ]
+          ],
+          "reading": "きこえる",
+          "glossContains": "audible",
+          "requirePrimary": true,
+          "headwords": [
+            "聞こえる"
+          ]
+        },
+        {
+          "page": 180,
+          "surface": "風鈴",
+          "sourceRanges": [
+            [
+              76,
+              1
+            ],
+            [
+              78,
+              1
+            ]
+          ],
+          "reading": "ふうりん",
+          "glossContains": "wind chime",
+          "requirePrimary": true,
+          "headwords": [
+            "風鈴"
+          ]
+        },
+        {
+          "page": 215,
+          "surface": "翻訳家",
+          "sourceRanges": [
+            [
+              22,
+              1
+            ],
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ]
+          ],
+          "reading": "ほんやくか",
+          "glossContains": "translator",
+          "requirePrimary": true,
+          "headwords": [
+            "翻訳家"
+          ]
+        },
+        {
+          "page": 215,
+          "surface": "べんきょうして",
+          "sourceRanges": [
+            [
+              56,
+              1
+            ],
+            [
+              58,
+              1
+            ],
+            [
+              60,
+              1
+            ],
+            [
+              62,
+              1
+            ],
+            [
+              64,
+              1
+            ],
+            [
+              66,
+              1
+            ],
+            [
+              68,
+              1
+            ]
+          ],
+          "reading": "べんきょう",
+          "glossContains": "study",
+          "requirePrimary": true,
+          "headwords": [
+            "勉強"
+          ]
+        },
+        {
+          "page": 215,
+          "surface": "仕事してる",
+          "sourceRanges": [
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ],
+            [
+              32,
+              1
+            ],
+            [
+              34,
+              1
+            ],
+            [
+              36,
+              1
+            ]
+          ],
+          "reading": "しごと",
+          "glossContains": "work",
+          "requirePrimary": true,
+          "headwords": [
+            "仕事"
+          ]
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol03 - MKR2PDF.pdf",
+      "sha256": "9d5090d1e716242c497c1efdb0705c251a4c1ab40bbd774b34e907c60b7039e0",
+      "goldens": [
+        {
+          "page": 14,
+          "surface": "ドーナツ",
+          "sourceRanges": [
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "reading": "ドーナツ",
+          "glossContains": "doughnut",
+          "requirePrimary": true,
+          "headwords": [
+            "ドーナツ"
+          ]
+        },
+        {
+          "page": 14,
+          "surface": "言った",
+          "sourceRanges": [
+            [
+              62,
+              1
+            ],
+            [
+              64,
+              1
+            ],
+            [
+              66,
+              1
+            ]
+          ],
+          "reading": "いう",
+          "glossContains": "to say",
+          "requirePrimary": true,
+          "headwords": [
+            "言う"
+          ]
+        },
+        {
+          "page": 14,
+          "surface": "ありがとう",
+          "sourceRanges": [
+            [
+              78,
+              1
+            ],
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ],
+            [
+              86,
+              1
+            ]
+          ],
+          "reading": "ありがとう",
+          "glossContains": "thank you",
+          "requirePrimary": true,
+          "headwords": [
+            "ありがとう"
+          ]
+        },
+        {
+          "page": 40,
+          "surface": "花火",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "reading": "はなび",
+          "glossContains": "fireworks",
+          "requirePrimary": true,
+          "headwords": [
+            "花火"
+          ]
+        },
+        {
+          "page": 60,
+          "surface": "特訓",
+          "sourceRanges": [
+            [
+              66,
+              1
+            ],
+            [
+              68,
+              1
+            ]
+          ],
+          "reading": "とっくん",
+          "glossContains": "special training",
+          "requirePrimary": true,
+          "headwords": [
+            "特訓"
+          ]
+        },
+        {
+          "page": 60,
+          "surface": "仏壇",
+          "sourceRanges": [
+            [
+              150,
+              1
+            ],
+            [
+              152,
+              1
+            ]
+          ],
+          "reading": "ぶつだん",
+          "glossContains": "Buddhist (household) altar",
+          "requirePrimary": true,
+          "headwords": [
+            "仏壇"
+          ]
+        },
+        {
+          "page": 80,
+          "surface": "ひまわり",
+          "sourceRanges": [
+            [
+              27,
+              1
+            ],
+            [
+              29,
+              1
+            ],
+            [
+              31,
+              1
+            ],
+            [
+              33,
+              1
+            ]
+          ],
+          "reading": "ひまわり",
+          "glossContains": "sunflower",
+          "requirePrimary": true,
+          "headwords": [
+            "ひまわり"
+          ]
+        },
+        {
+          "page": 110,
+          "surface": "天国",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ]
+          ],
+          "reading": "てんごく",
+          "glossContains": "heaven",
+          "requirePrimary": true,
+          "headwords": [
+            "天国"
+          ]
+        },
+        {
+          "page": 110,
+          "surface": "帰ってきた",
+          "sourceRanges": [
+            [
+              64,
+              1
+            ],
+            [
+              66,
+              1
+            ],
+            [
+              68,
+              1
+            ],
+            [
+              70,
+              1
+            ],
+            [
+              72,
+              1
+            ]
+          ],
+          "reading": "かえってくる",
+          "glossContains": "come back",
+          "requirePrimary": true,
+          "headwords": [
+            "帰ってくる",
+            "帰って来る"
+          ]
+        },
+        {
+          "page": 110,
+          "surface": "おじいちゃん",
+          "sourceRanges": [
+            [
+              78,
+              1
+            ],
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ],
+            [
+              86,
+              1
+            ],
+            [
+              88,
+              1
+            ]
+          ],
+          "reading": "おじいちゃん",
+          "glossContains": "grandpa",
+          "requirePrimary": true,
+          "headwords": [
+            "おじいちゃん"
+          ]
+        },
+        {
+          "page": 130,
+          "surface": "フクロウ",
+          "sourceRanges": [
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "reading": "フクロウ",
+          "glossContains": "owl",
+          "requirePrimary": true,
+          "headwords": [
+            "フクロウ"
+          ]
+        },
+        {
+          "page": 130,
+          "surface": "見てる",
+          "sourceRanges": [
+            [
+              12,
+              1
+            ],
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ]
+          ],
+          "reading": "みる",
+          "glossContains": "to see",
+          "requirePrimary": true,
+          "headwords": [
+            "見る"
+          ]
+        },
+        {
+          "page": 170,
+          "surface": "不必要",
+          "sourceRanges": [
+            [
+              84,
+              1
+            ],
+            [
+              86,
+              1
+            ],
+            [
+              88,
+              1
+            ]
+          ],
+          "reading": "ふひつよう",
+          "glossContains": "unnecessary",
+          "requirePrimary": true,
+          "headwords": [
+            "不必要"
+          ]
+        },
+        {
+          "page": 170,
+          "surface": "物体",
+          "sourceRanges": [
+            [
+              52,
+              1
+            ],
+            [
+              54,
+              1
+            ]
+          ],
+          "reading": "ぶったい",
+          "glossContains": "object",
+          "requirePrimary": true,
+          "headwords": [
+            "物体"
+          ]
+        },
+        {
+          "page": 170,
+          "surface": "男の子",
+          "sourceRanges": [
+            [
+              122,
+              1
+            ],
+            [
+              124,
+              1
+            ],
+            [
+              126,
+              1
+            ]
+          ],
+          "reading": "おとこのこ",
+          "glossContains": "boy",
+          "requirePrimary": true,
+          "headwords": [
+            "男の子"
+          ]
+        },
+        {
+          "page": 170,
+          "surface": "女の子",
+          "sourceRanges": [
+            [
+              116,
+              1
+            ],
+            [
+              118,
+              1
+            ],
+            [
+              120,
+              1
+            ]
+          ],
+          "reading": "おんなのこ",
+          "glossContains": "girl",
+          "requirePrimary": true,
+          "headwords": [
+            "女の子"
+          ]
+        },
+        {
+          "page": 170,
+          "surface": "ホモサピエンス",
+          "sourceRanges": [
+            [
+              22,
+              1
+            ],
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ],
+            [
+              32,
+              1
+            ],
+            [
+              34,
+              1
+            ]
+          ],
+          "reading": "ホモサピエンス",
+          "glossContains": "Homo sapiens",
+          "requirePrimary": true,
+          "headwords": [
+            "ホモサピエンス"
+          ]
+        },
+        {
+          "page": 14,
+          "surface": "きらい",
+          "sourceRanges": [
+            [
+              114,
+              1
+            ],
+            [
+              116,
+              1
+            ],
+            [
+              118,
+              1
+            ]
+          ],
+          "reading": "きらい",
+          "glossContains": "disliking",
+          "requirePrimary": true,
+          "headwords": [
+            "嫌い",
+            "きらい"
+          ]
+        },
+        {
+          "page": 60,
+          "surface": "わかったー",
+          "sourceRanges": [
+            [
+              106,
+              1
+            ],
+            [
+              108,
+              1
+            ],
+            [
+              110,
+              1
+            ],
+            [
+              112,
+              1
+            ],
+            [
+              114,
+              1
+            ]
+          ],
+          "reading": "わかる",
+          "glossContains": "understand",
+          "requirePrimary": false,
+          "headwords": [
+            "分かる",
+            "わかる",
+            "判る",
+            "解る"
+          ]
+        },
+        {
+          "page": 60,
+          "surface": "お買い物",
+          "sourceRanges": [
+            [
+              44,
+              1
+            ],
+            [
+              46,
+              1
+            ],
+            [
+              48,
+              1
+            ],
+            [
+              50,
+              1
+            ]
+          ],
+          "reading": "かいもの",
+          "glossContains": "shopping",
+          "requirePrimary": true,
+          "headwords": [
+            "買い物",
+            "買物",
+            "かいもの"
+          ]
+        },
+        {
+          "page": 14,
+          "surface": "いった",
+          "sourceRanges": [
+            [
+              56,
+              1
+            ],
+            [
+              58,
+              1
+            ],
+            [
+              60,
+              1
+            ]
+          ],
+          "reading": "いう",
+          "glossContains": "say",
+          "requirePrimary": false,
+          "headwords": [
+            "言う",
+            "いう"
+          ]
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol02 - MKR2PDF.pdf",
+      "sha256": "7c828f3177cba551ada9f1990ed9e25195b3e83f77a81cb4fa8bc2678758a988",
+      "goldens": [
+        {
+          "page": 17,
+          "surface": "水道",
+          "sourceRanges": [
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ]
+          ],
+          "reading": "すいどう",
+          "glossContains": "water supply",
+          "headwords": [
+            "水道"
+          ],
+          "requirePrimary": true
+        },
+        {
+          "page": 18,
+          "surface": "死体",
+          "sourceRanges": [
+            [
+              54,
+              1
+            ],
+            [
+              56,
+              1
+            ]
+          ],
+          "reading": "したい",
+          "glossContains": "corpse",
+          "headwords": [
+            "死体"
+          ],
+          "requirePrimary": true
+        },
+        {
+          "page": 18,
+          "surface": "殺人事件",
+          "sourceRanges": [
+            [
+              66,
+              1
+            ],
+            [
+              68,
+              1
+            ],
+            [
+              70,
+              1
+            ],
+            [
+              72,
+              1
+            ]
+          ],
+          "reading": "さつじんじけん",
+          "glossContains": "murder",
+          "headwords": [
+            "殺人事件"
+          ],
+          "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "公園",
+          "sourceRanges": [
+            [
+              40,
+              1
+            ],
+            [
+              42,
+              1
+            ]
+          ],
+          "reading": "こうえん",
+          "glossContains": "park",
+          "headwords": [
+            "公園"
+          ],
+          "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "池",
+          "sourceRanges": [
+            [
+              46,
+              1
+            ]
+          ],
+          "reading": "いけ",
+          "glossContains": "pond",
+          "headwords": [
+            "池"
+          ],
+          "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "海",
+          "sourceRanges": [
+            [
+              50,
+              1
+            ]
+          ],
+          "reading": "うみ",
+          "glossContains": "sea",
+          "headwords": [
+            "海"
+          ],
+          "requirePrimary": true
+        }
+      ]
+    }
+  ]
+}

@@ -37,6 +37,7 @@ private struct PageReport: Codable {
     var hasEmbeddedText = false
     var japaneseCharacters = 0
     var invalidSourceGeometry = 0
+    var invalidSourceOffsets: [Int] = []
     var ambiguousCenters = 0
     var resolvedTaps = 0
     var unresolvedTaps = 0
@@ -44,6 +45,9 @@ private struct PageReport: Codable {
     var dictionaryBackedTaps = 0
     var dictionaryMissTaps = 0
     var blankTaps = 0
+    var punctuationTaps = 0
+    var ambiguousPunctuationCenters = 0
+    var ambiguousPunctuationSelections = 0
     var failures: [Failure] = []
     var coldMilliseconds: Double = 0
     var warmTiming = Timing([])
@@ -52,6 +56,7 @@ private struct DocumentReport: Codable {
     let filename: String
     let scope: String
     let availablePageCount: Int
+    let inputFingerprint: ArtifactFingerprint?
     let pages: [PageReport]
     let error: String?
 }
@@ -77,6 +82,9 @@ private struct Report: Codable {
     let dictionaryBackedTaps: Int
     let dictionaryMissTaps: Int
     let blankTaps: Int
+    let punctuationTaps: Int
+    let ambiguousPunctuationCenters: Int
+    let ambiguousPunctuationSelections: Int
     let invariantFailures: Int
     let coldPageTiming: Timing
     let warmTapTiming: Timing
@@ -85,6 +93,7 @@ private struct Glyph {
     let range: NSRange
     let bounds: CGRect
     let japanese: Bool
+    let punctuation: Bool
 }
 
 @main
@@ -128,9 +137,11 @@ private struct CorpusAudit {
         var allWarm: [Double] = []
         for input in inputs {
             let filename = URL(fileURLWithPath: input.source).lastPathComponent
-            guard let document = PDFDocument(url: URL(fileURLWithPath: input.file)) else {
+            let inputURL = URL(fileURLWithPath: input.file)
+            let inputFingerprint = try? fingerprint(inputURL)
+            guard let inputFingerprint, let document = PDFDocument(url: inputURL) else {
                 documents.append(DocumentReport(filename: filename, scope: "unreadable", availablePageCount: 0,
-                                                pages: [], error: "PDF unavailable or invalid"))
+                                                inputFingerprint: inputFingerprint, pages: [], error: "PDF unavailable or invalid"))
                 continue
             }
             if let originals = input.originalPages, originals.count != document.pageCount {
@@ -153,15 +164,22 @@ private struct CorpusAudit {
                     let nsRange = NSRange(range, in: source)
                     guard let selection = page.selection(for: nsRange),
                           normalized(selection.string ?? "") == normalized(value) else {
-                        if japanese { report.invalidSourceGeometry += 1 }
+                        if japanese {
+                            report.invalidSourceGeometry += 1
+                            report.invalidSourceOffsets.append(nsRange.location)
+                        }
                         return
                     }
                     let bounds = selection.bounds(for: page)
                     guard !bounds.isEmpty, !bounds.isNull, !bounds.isInfinite else {
-                        if japanese { report.invalidSourceGeometry += 1 }
+                        if japanese {
+                            report.invalidSourceGeometry += 1
+                            report.invalidSourceOffsets.append(nsRange.location)
+                        }
                         return
                     }
-                    glyphs.append(Glyph(range: nsRange, bounds: bounds, japanese: japanese))
+                    let punctuation = !japanese && value.unicodeScalars.contains { CharacterSet.punctuationCharacters.contains($0) }
+                    glyphs.append(Glyph(range: nsRange, bounds: bounds, japanese: japanese, punctuation: punctuation))
                 }
                 var warm: [Double] = []
                 var first = true
@@ -212,6 +230,30 @@ private struct CorpusAudit {
                         fail("Dictionary-backed selection has no definitions")
                     }
                 }
+                // Punctuation is a negative target, unlike Latin letters or digits that
+                // can belong to mixed Japanese words. Overlapping OCR boxes make some
+                // centers ambiguous; exercise them but report them separately from
+                // unambiguous punctuation. A returned word must include a Japanese
+                // glyph whose actual bounds contain the point, not just a nearby word.
+                for glyph in glyphs where glyph.punctuation {
+                    let point = CGPoint(x: glyph.bounds.midX, y: glyph.bounds.midY)
+                    let overlapping = glyphs.filter { $0.japanese && $0.bounds.contains(point) }
+                    report.punctuationTaps += 1
+                    if !overlapping.isEmpty { report.ambiguousPunctuationCenters += 1 }
+                    guard let word = await tokenizer.tokenizeWord(at: point, on: page) else { continue }
+                    if overlapping.isEmpty {
+                        report.failures.append(Failure(page: originalPage, sourceOffset: glyph.range.location,
+                                                       reason: "Unambiguous punctuation center selected a word"))
+                    } else {
+                        report.ambiguousPunctuationSelections += 1
+                        if !overlapping.contains(where: { hit in
+                            word.sourceRanges.contains { NSIntersectionRange($0, hit.range).length == hit.range.length }
+                        }) {
+                            report.failures.append(Failure(page: originalPage, sourceOffset: glyph.range.location,
+                                                           reason: "Ambiguous punctuation selection excludes overlapping Japanese glyphs"))
+                        }
+                    }
+                }
                 // Probe a reproducible page grid, excluding all visible source glyphs and
                 // a margin larger than the reader's permitted hit tolerance.
                 let bounds = page.bounds(for: .cropBox)
@@ -230,9 +272,14 @@ private struct CorpusAudit {
                 report.warmTiming = Timing(warm)
                 pageReports.append(report)
             }
+            guard try fingerprint(inputURL) == inputFingerprint else {
+                throw NSError(domain: "CorpusAudit", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "Input PDF changed during the audit: \(filename)"])
+            }
             documents.append(DocumentReport(filename: filename,
                                             scope: input.originalPages == nil ? "all pages" : "extracted pages listed below",
-                                            availablePageCount: document.pageCount, pages: pageReports, error: nil))
+                                            availablePageCount: document.pageCount, inputFingerprint: inputFingerprint,
+                                            pages: pageReports, error: nil))
             fputs("Audited \(filename): \(pageReports.count) pages\n", stderr)
         }
         let pages = documents.flatMap(\.pages)
@@ -250,6 +297,10 @@ private struct CorpusAudit {
                                 "Embedded OCR errors remain source errors; dictionary misses include names, colloquialisms and malformed text.",
                                 "Only listed pages were audited. Extracted-page input is not whole-volume coverage.",
                                 "Overlapping glyph centers may validly resolve to another glyph containing the same point.",
+                                "Punctuation centers overlapping Japanese glyph bounds are reported separately; they may dismiss or select the overlapping glyph.",
+                                "Latin letters and digits are not negative targets because they may belong to mixed Japanese terms.",
+                                "Unresolved Japanese glyph taps and invalid Japanese source geometry fail this audit; there are no implicit exceptions.",
+                                "Input fingerprints identify the exact audited PDF, including an extracted PDF when a manifest supplies original page numbers.",
                                 "Cold timing is the first Japanese tap per page; subsequent taps can still initialize other text runs."
                             ], documents: documents, totalPages: pages.count,
                             embeddedTextPages: pages.filter(\.hasEmbeddedText).count,
@@ -257,12 +308,16 @@ private struct CorpusAudit {
                             ambiguousCenters: total(\.ambiguousCenters), resolvedTaps: total(\.resolvedTaps),
                             unresolvedTaps: total(\.unresolvedTaps), dictionaryBackedTaps: total(\.dictionaryBackedTaps),
                             dictionaryMissTaps: total(\.dictionaryMissTaps), blankTaps: total(\.blankTaps),
+                            punctuationTaps: total(\.punctuationTaps),
+                            ambiguousPunctuationCenters: total(\.ambiguousPunctuationCenters),
+                            ambiguousPunctuationSelections: total(\.ambiguousPunctuationSelections),
                             invariantFailures: failures, coldPageTiming: Timing(allCold), warmTapTiming: Timing(allWarm))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(report).write(to: URL(fileURLWithPath: output), options: .atomic)
-        print("Pages: \(pages.count); Japanese characters: \(report.japaneseCharacters); resolved: \(report.resolvedTaps); unresolved: \(report.unresolvedTaps); invariant failures: \(failures)")
-        if failures > 0 || documents.contains(where: { $0.error != nil }) { exit(1) }
+        print("Pages: \(pages.count); Japanese characters: \(report.japaneseCharacters); resolved: \(report.resolvedTaps); unresolved: \(report.unresolvedTaps); invalid geometry: \(report.invalidSourceGeometry); invariant failures: \(failures); punctuation taps: \(report.punctuationTaps); ambiguous punctuation centers: \(report.ambiguousPunctuationCenters)")
+        if failures > 0 || report.unresolvedTaps > 0 || report.invalidSourceGeometry > 0
+            || documents.contains(where: { $0.error != nil }) { exit(1) }
     }
 
     private static func fingerprint(_ url: URL) throws -> ArtifactFingerprint {
@@ -277,9 +332,10 @@ private struct CorpusAudit {
     }
     private static func containsJapanese(_ text: String) -> Bool {
         text.unicodeScalars.contains {
-            CharacterSet.letters.contains($0) && ((0x3040...0x30ff).contains($0.value)
+            [0x3005, 0x3006, 0x3007, 0x303B].contains($0.value)
+                || (CharacterSet.letters.contains($0) && ((0x3040...0x30ff).contains($0.value)
                 || (0x3400...0x9fff).contains($0.value) || (0xff66...0xff9f).contains($0.value)
-                || (0x20000...0x323af).contains($0.value))
+                || (0x20000...0x323af).contains($0.value)))
         }
     }
 }

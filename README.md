@@ -4,7 +4,7 @@ An iOS reader for Japanese manga PDFs with embedded text and an offline Japanese
 
 Tap a word to highlight its original characters and see its reading and definitions. The reader handles horizontal and vertical text, compounds, common conjugations, repeated words, and separate furigana. Definitions remain scrollable, and tapping another word replaces the selection.
 
-Image-only PDFs can be read, but word lookup requires an embedded text layer. OCR is not part of the tap flow. Incorrect characters or overlapping boxes in an existing text layer can still limit lookup accuracy. Ambiguous dictionary matches appear as alternative entries.
+Image-only PDFs can be read, but word lookup requires an embedded text layer. OCR is not part of the tap flow. Incorrect characters or overlapping boxes in an existing text layer can still limit lookup accuracy. Ambiguous dictionary matches appear under “Possible meanings,” with each entry’s headword and reading.
 
 ## Build and test
 
@@ -45,4 +45,13 @@ scripts/run_local_corpus.sh YOUR_SIMULATOR_UDID /path/to/private/pdfs
 
 The script stages PDFs outside the repository and writes the results beside the input files. To seed the local simulator library for the optional UI test, create `.seed-library` in its `Documents/ValidationCorpus` directory and run `LocalMangaCorpusTests` once.
 
-The macOS audit script compiles with the production dictionary and tokenizer. Its header includes build and execution commands. Manga files, page images, and full extracted text are never included in this repository.
+Run both macOS validators from fresh production sources:
+
+```sh
+scripts/run_manga_validation.sh /path/to/private/full-volumes \
+  /path/to/private/corpus-manifest.json /tmp/manabi-validation
+```
+
+The manifest is an array of objects with `file` (local PDF path), `source` (original filename), and optional `originalPages` (one-based page numbers for extracted samples). Full-volume PDFs for semantic checks must keep the filenames and hashes recorded in `docs/manga-semantic-goldens.json`. The wrapper rejects sources changed during the run. The reports cover 1,411 pages and 49 visually reviewed words (158 glyph taps).
+
+For the optional two-page interaction UI scenario, create `.seed-reader-ui` alongside `.seed-library` and run `LocalMangaCorpusTests` before `ManabiMangaUITests`. It checks definitions and highlight pixels through replacement, dismissal, page changes, and zoom. Manga files, page images, and full extracted text stay outside Git.

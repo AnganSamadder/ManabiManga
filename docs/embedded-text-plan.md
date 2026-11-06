@@ -26,10 +26,22 @@ The working tree predates this task and contains the app as uncommitted files. P
 
 ## Known validation constraints
 
-The manga inventory currently contains iCloud dataless files returning Resource deadlock avoided. Native downloads are being attempted. Do not treat synthetic fixtures as multi-title manga validation. No dictionary can guarantee definitions for all proper names or colloquial forms.
+Some iCloud files initially returned Resource deadlock avoided. Finder downloads made complete Yotsuba volumes 1–3 and Jujutsu Kaisen volumes 0–2 available for validation. The available Jujutsu Kaisen PDFs have no embedded text, so positive real-manga tap evidence remains limited to Yotsuba. Synthetic fixtures do not establish multi-title semantic coverage. No dictionary can guarantee definitions for all proper names or colloquial forms.
 
 ## Review amendments accepted
 
 Three independent reviewers checked this plan. Dictionary candidates carry a resolved result and stable source entry IDs so a later homograph lookup cannot change the selected meaning. Segmentation uses a bounded dynamic program with native unknown-token edges, penalties for crossing native boundaries/particles and long expressions, deterministic ranking, and exact dictionary/POS-validated inflection candidates. It must include negative goldens such as 学校には猫がいる and 日本語を勉強した.
 
 Real Yotsuba PDFs demonstrate that PDFKit characterBounds(at:) can count glyphs differently from page.string's inserted newlines. Use selection(for: sourceNSRange).bounds(for:) and verify its text instead. Preserve layout-newline joins only when adjacent glyph geometry supports them. Corpus reporting separates source-layer OCR errors from selection defects, and text-free pages from dictionary misses. Include cold/warm timing and source-range invariants; manually review curated words against rendered pages.
+
+## Resumed validation after Finder downloads
+
+Preserve complete Yotsuba volumes 1–3 and Jujutsu Kaisen volumes 0–2 outside Git. Replace sampled copies with complete volumes in the corpus manifest so page totals stay unique. Tighten the audit to fail unresolved lexical taps, include supported iteration marks, fingerprint the input PDFs, and probe punctuation centers separately from blank space.
+
+Two independent semantic reviewers selected words across chapters in volumes 1 and 3. Their checks reproduced rare-compound splitting (翻訳家), priority ties (いっぱい and きらい), and elongated conjugation boundaries (わかったー). Use explicit expected surfaces, source ranges, headwords, readings and contextual senses in a separate semantic check. Favor complete known compounds without merging particle-delimited clauses; preserve raw JMdict commonness evidence; relax trailing elongation only for a validated dictionary stem. Display competing meanings explicitly when the text remains ambiguous.
+
+The simulator acceptance test must tap real UI coordinates and inspect localized highlight pixels, definitions, successive selection, blank dismissal, page-change cleanup and lookup after zoom. A generated two-page test PDF provides independent screenshot registration marks; private manga remains separate evidence.
+
+The completed service validation covers 1,411 pages, 36,196 lexical glyph taps, and 49 visually reviewed words with 158 constituent taps. All mapping and curated semantic checks pass. Source OCR errors, 2,882 dictionary-miss taps, contextual ambiguity, and the lack of a second positive embedded-text title remain documented limits.
+
+The interaction test reproduced a second zoom defect: PDFKit and the custom double-tap handler could both recognize the same gesture, leaving the page fitted. The custom double tap now takes precedence over competing tap recognizers while pan and pinch behavior remains available. Both simulator interaction scenarios pass, including measured enlargement and lookup on the enlarged page.
