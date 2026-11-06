@@ -79,6 +79,7 @@ actor DictionaryServiceImpl: DictionaryService {
         matches.append(contentsOf: resolveLexeme(normalized))
         matches.append(contentsOf: resolveInflections(normalized, forms: deinflections))
         if matches.isEmpty { matches = resolveEmphaticEnding(normalized) }
+        if matches.isEmpty { matches = resolveHiraganaLoanword(normalized) }
         // No prefix or fuzzy fallback: unknown words must stay unknown.
         return combine(matches)
     }
@@ -117,6 +118,12 @@ actor DictionaryServiceImpl: DictionaryService {
                         // The range still includes the drawn emphatic marks.
                         candidates.append(LexicalCandidate(range: range, result: result,
                             priority: first.priority, isInflected: true, isExpression: first.isExpression))
+                    } else {
+                        let loanword = resolveHiraganaLoanword(normalized)
+                        if let result = combine(loanword), let first = loanword.first {
+                            candidates.append(LexicalCandidate(range: range, result: result,
+                                priority: first.priority, isInflected: false, isExpression: first.isExpression))
+                        }
                     }
                 }
             }
@@ -208,6 +215,35 @@ actor DictionaryServiceImpl: DictionaryService {
             if !matches.isEmpty { return matches }
         }
         return []
+    }
+
+    /// Children's dialogue sometimes writes loanwords in hiragana. Only try an
+    /// exact katakana spelling after the original script and morphology fail.
+    /// Scalar offsets avoid expensive transliteration in every candidate span.
+    private func resolveHiraganaLoanword(_ term: String) -> [ResolvedMatch] {
+        guard (2...24).contains(term.unicodeScalars.count) else { return [] }
+        var katakana = String.UnicodeScalarView()
+        var kanaCount = 0
+        for scalar in term.unicodeScalars {
+            if (0x3041...0x3096).contains(scalar.value) {
+                katakana.append(UnicodeScalar(scalar.value + 0x60)!)
+                kanaCount += 1
+            } else if scalar.value == 0x30FC {
+                katakana.append(scalar)
+            } else {
+                return []
+            }
+        }
+        // A single kana plus marks remains too little evidence for this fallback.
+        guard kanaCount >= 2 else { return [] }
+        // Internal marks can emphasize a native adverb: よーく must not become
+        // ヨーク (yoke). Treat an exact adverb underneath as conflicting evidence,
+        // without guessing a replacement or stripping marks from loanwords.
+        if term.dropFirst().dropLast().contains("ー") {
+            let unelongated = term.replacingOccurrences(of: "ー", with: "")
+            if !resolve(unelongated, requiredPOS: ["adv", "adv-to"]).isEmpty { return [] }
+        }
+        return resolve(String(katakana))
     }
 
     private func resolveLexeme(_ term: String, requiredPOS: Set<String>? = nil) -> [ResolvedMatch] {
