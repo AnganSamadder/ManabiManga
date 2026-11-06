@@ -30,6 +30,57 @@ struct DictionaryServiceTests {
         #expect(result.status == .found)
     }
 
+    @Test(arguments: [
+        ("見つけたら", "みつける", "to find"),
+        ("すずしく", "すずしい", "cool"),
+        ("鳴きやんだら", "なきやむ", "stop chirping"),
+        ("ものすごく", "ものすごい", "tremendous"),
+        ("なくなったら", "なくなる", "be lost"),
+        ("濡らさず", "ぬらす", "to wet"),
+        ("小さく", "ちいさい", "small")
+    ])
+    func reviewedMangaInflectionsKeepTheirFullSurface(pair: (String, String, String)) async throws {
+        let result = try #require(await service.lookup(pair.0, lemma: nil))
+        #expect(([result] + result.alternatives).contains {
+            $0.reading == pair.1 && $0.glosses.contains { $0.definition.contains(pair.2) }
+        })
+        let text = "𠮷" + pair.0
+        let candidates = await service.lexicalCandidates(in: text)
+        let candidate = try #require(candidates.first {
+            $0.range == NSRange(location: 2, length: pair.0.utf16.count)
+        })
+        #expect(candidate.isInflected)
+        #expect((text as NSString).substring(with: candidate.range) == pair.0)
+        #expect(([candidate.result] + candidate.result.alternatives).contains {
+            $0.reading == pair.1 && $0.glosses.contains { $0.definition.contains(pair.2) }
+        })
+        // なくなる also means "to die" with a different kanji spelling.
+        // The other reviewed forms have an unambiguous lexical reading here.
+        if pair.0 != "なくなったら" {
+            #expect(result.reading == pair.1)
+            #expect(result.glosses.contains { $0.definition.contains(pair.2) })
+            #expect(candidate.result.reading == pair.1)
+            #expect(candidate.result.glosses.contains { $0.definition.contains(pair.2) })
+        }
+    }
+
+    @Test(arguments: [
+        ("したら", "する"), ("せず", "する"), ("来たら", "来る"), ("来ず", "来る"),
+        ("きたら", "来る"), ("こず", "来る"), ("行ったら", "行く"),
+        ("問うたら", "問う"), ("食べず", "食べる"), ("高かったら", "高い")
+    ])
+    func relatedConditionalAndNegativeClassesAreSupported(pair: (String, String)) async throws {
+        let result = try #require(await service.lookup(pair.0, lemma: nil))
+        #expect(([result] + result.alternatives).contains { $0.word == pair.1 })
+    }
+
+    @Test(arguments: ["あじさく", "帰たら", "寝らず", "読いたら", "ぬょぬょく", "ぬょぬょたら", "ぬょぬょず"])
+    func newInflectionsRejectNounsWrongVerbClassesAndUnknownStems(surface: String) async {
+        #expect(await service.lookup(surface, lemma: nil) == nil)
+        let candidates = await service.lexicalCandidates(in: surface)
+        #expect(candidates.contains { $0.range == NSRange(location: 0, length: surface.utf16.count) } == false)
+    }
+
     @Test(arguments: ["", " ", "%", "_", "ひらが", "カタカ", "これは辞書にない造語ぬょ"])
     func unknownInputNeverReturnsAnArbitraryPrefix(word: String) async {
         #expect(await service.lookup(word, lemma: nil) == nil)

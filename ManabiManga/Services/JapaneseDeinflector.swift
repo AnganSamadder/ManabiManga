@@ -29,14 +29,14 @@ enum JapaneseDeinflector {
             result.append(Rule(suffix: suffix, replacement: replacement, input: input, output: output, isIrregular: irregular))
         }
         // Irregular forms precede generic suffixes to keep candidates predictable.
-        for suffix in ["した", "して", "します", "しました", "しません", "しませんでした", "しない", "しなかった", "すれば", "しよう", "しろ", "せよ"] {
+        for suffix in ["した", "して", "したら", "せず", "します", "しました", "しません", "しませんでした", "しない", "しなかった", "すれば", "しよう", "しろ", "せよ"] {
             add(suffix, "する", suru, irregular: true)
         }
         for suffix in ["される", "させる", "できる"] { add(suffix, "する", suru, input: ichidan) }
-        for suffix in ["来た", "来て", "来ます", "来ました", "来ません", "来ませんでした", "来ない", "来なかった", "来れば", "来よう", "来い"] {
+        for suffix in ["来た", "来て", "来たら", "来ず", "来ます", "来ました", "来ません", "来ませんでした", "来ない", "来なかった", "来れば", "来よう", "来い"] {
             add(suffix, "来る", kuru, irregular: true)
         }
-        for suffix in ["きた", "きて", "きます", "きました", "きません", "きませんでした", "こない", "こなかった", "くれば", "こよう", "こい"] {
+        for suffix in ["きた", "きて", "きたら", "こず", "きます", "きました", "きません", "きませんでした", "こない", "こなかった", "くれば", "こよう", "こい"] {
             add(suffix, "くる", kuru, irregular: true)
         }
         add("こられる", "くる", kuru, input: ichidan)
@@ -46,16 +46,19 @@ enum JapaneseDeinflector {
         // 行く has a special te/past stem.
         add("行った", "行く", ["v5k-s"], irregular: true)
         add("行って", "行く", ["v5k-s"], irregular: true)
+        add("行ったら", "行く", ["v5k-s"], irregular: true)
         add("いった", "いく", ["v5k-s"], irregular: true)
         add("いって", "いく", ["v5k-s"], irregular: true)
+        add("いったら", "いく", ["v5k-s"], irregular: true)
         // 問う/請う retain う in their te/past forms.
         add("うた", "う", ["v5u-s"])
         add("うて", "う", ["v5u-s"])
+        add("うたら", "う", ["v5u-s"])
         // Honorific -aru verbs use an i-stem (くださいます, なさいました).
         for suffix in ["います", "いました", "いません", "いませんでした", "い"] {
             add(suffix, "る", ["v5aru"])
         }
-        for suffix in ["た", "て", "ます", "ました", "ません", "ませんでした", "ない", "なかった", "れば", "よう", "ろ", "よ"] {
+        for suffix in ["た", "て", "たら", "ず", "ます", "ました", "ません", "ませんでした", "ない", "なかった", "れば", "よう", "ろ", "よ"] {
             add(suffix, "る", ichidan)
         }
         for suffix in ["られる", "させる", "させられる"] { add(suffix, "る", ichidan, input: ichidan) }
@@ -87,9 +90,13 @@ enum JapaneseDeinflector {
             let pastTypes: Set<String> = (code == "v5k" || code == "v5u") ? [code] : types
             add(te, u, pastTypes)
             add(past, u, pastTypes)
+            // Conditional and negative forms retain the same verb-class checks
+            // as their past and negative stems, including the exceptional classes.
+            add(past + "ら", u, pastTypes)
             for polite in ["ます", "ました", "ません", "ませんでした"] { add(i + polite, u, types) }
             add(a + "ない", u, types, input: adjective)
             add(a + "なかった", u, types)
+            add(a + "ず", u, types)
             add(e + "ば", u, types)
             add(o + "う", u, types)
             add(e, u, types)
@@ -98,7 +105,8 @@ enum JapaneseDeinflector {
             add(a + "せる", u, types, input: ichidan)
             add(i + "たい", u, types, input: adjective)
         }
-        for suffix in ["かった", "くて", "くない", "くなかった", "ければ"] { add(suffix, "い", adjective) }
+        // The adverbial -ku form belongs to i-adjectives, not nouns or na-adjectives.
+        for suffix in ["かった", "かったら", "く", "くて", "くない", "くなかった", "ければ"] { add(suffix, "い", adjective) }
         return result
     }()
 
