@@ -56,6 +56,11 @@ struct TokenizerServiceTests {
     }
 
     @Test(arguments: [
+        ("帰ってきた", "帰ってきた", "帰ってきた"),
+        ("読んで", "読んで", "読んで"),
+        ("新しい本", "新しい", "新しい"),
+        ("新しい本", "本", "本"),
+        ("おかない", "おかない", "おかない"),
         ("学校には猫がいる", "学校", "学校"),
         ("学校には猫がいる", "に", "に"),
         ("学校には猫がいる", "は", "は"),
@@ -147,6 +152,50 @@ struct TokenizerServiceTests {
                 let result = try #require(await service.tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
                 #expect(result.surface == word)
             }
+        }
+    }
+
+    @Test(arguments: ["翻訳家", "もうすぐ", "〇", "Ｔシャツ"])
+    func dictionaryWordsKeepEveryConstituentGlyph(_ word: String) async throws {
+        let pdf = try EmbeddedTextRegressionTests.pdf([word])
+        let page = try #require(pdf.page(at: 0))
+        let source = try #require(page.string) as NSString
+        let range = source.range(of: word)
+        #expect(range.location != NSNotFound)
+        let tokenizer = TokenizerServiceImpl()
+        for offset in range.location..<NSMaxRange(range) {
+            let bounds = try #require(page.selection(for: NSRange(location: offset, length: 1))).bounds(for: page)
+            let result = try #require(await tokenizer.tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
+            #expect(result.surface == word)
+            #expect(result.selection.string == word)
+        }
+    }
+
+    @Test(arguments: [("お買い物", "買い物"), ("お電話", "電話"), ("ご質問", "質問")])
+    func honorificNounsStayTogetherInReadingContext(_ example: (String, String)) async throws {
+        let pdf = try EmbeddedTextRegressionTests.pdf([example.0])
+        let page = try #require(pdf.page(at: 0))
+        let text = try #require(page.string) as NSString
+        let tokenizer = TokenizerServiceImpl()
+        for offset in 0..<text.length {
+            let bounds = try #require(page.selection(for: NSRange(location: offset, length: 1))).bounds(for: page)
+            let word = try #require(await tokenizer.tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
+            #expect(word.surface == example.0)
+            #expect(word.dictionaryResult?.word == example.1)
+        }
+    }
+
+    @Test func sentenceFinalParticleIsNotAbsorbedIntoTheVerb() async throws {
+        let pdf = try EmbeddedTextRegressionTests.pdf(["おぼえてよー"])
+        let page = try #require(pdf.page(at: 0))
+        let source = try #require(page.string) as NSString
+        let range = source.range(of: "おぼえて")
+        let tokenizer = TokenizerServiceImpl()
+        for offset in range.location..<NSMaxRange(range) {
+            let bounds = try #require(page.selection(for: NSRange(location: offset, length: 1))).bounds(for: page)
+            let word = try #require(await tokenizer.tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
+            #expect(word.surface == "おぼえて")
+            #expect(word.dictionaryResult?.word == "覚える")
         }
     }
 

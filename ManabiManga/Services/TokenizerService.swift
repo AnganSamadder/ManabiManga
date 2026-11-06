@@ -80,10 +80,11 @@ final class TokenizerServiceImpl: TokenizerService {
         }
         guard let index = pages[key] else { return nil }
 
-        // Prefer actual glyph hits over tolerance hits; smaller overlapping glyphs win (ruby).
+        // Prefer actual hits, then the nearest normalized center. Equal centers prefer smaller glyphs such as ruby.
         var hits = index.runs.enumerated().flatMap { runIndex, run in
-            run.glyphs.enumerated().compactMap { glyphIndex, glyph -> (Int, Int, CGFloat, CGFloat, CGFloat)? in
-                guard Self.containsJapanese(glyph.text) else { return nil }
+            let isJapaneseRun = Self.containsJapanese(run.text)
+            return run.glyphs.enumerated().compactMap { glyphIndex, glyph -> (Int, Int, CGFloat, CGFloat, CGFloat)? in
+                guard isJapaneseRun else { return nil }
                 let distance = Self.distance(point, from: glyph.bounds)
                 let tolerance = min(2, glyph.size * 0.12)
                 guard distance <= tolerance else { return nil }
@@ -148,7 +149,7 @@ final class TokenizerServiceImpl: TokenizerService {
             let bounds = selection.bounds(for: page)
             guard bounds.isNull == false, bounds.isInfinite == false,
                   bounds.width > 0, bounds.height > 0 else { return }
-            guard value.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) || CharacterSet.nonBaseCharacters.contains($0) || $0.value == 0x30FC || $0.value == 0xFF70 }) else {
+            guard value.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) || CharacterSet.nonBaseCharacters.contains($0) || $0.value == 0x3007 || $0.value == 0x30FC || $0.value == 0xFF70 }) else {
                 // Keep punctuation/space geometry for both hit testing and line boundaries.
                 excludedBounds.append(bounds)
                 return
@@ -250,7 +251,7 @@ final class TokenizerServiceImpl: TokenizerService {
         return step / scale + cross / scale * 3
     }
 
-    private func segment(_ text: String, candidates: [LexicalCandidate]) -> [Segment] {
+    private func segment(_ text: String, candidates dictionaryCandidates: [LexicalCandidate]) -> [Segment] {
         let tokenizer = NLTokenizer(unit: .word)
         tokenizer.string = text
         tokenizer.setLanguage(.japanese)
@@ -259,8 +260,48 @@ final class TokenizerServiceImpl: TokenizerService {
             native.append(NSRange(range, in: text))
             return true
         }
+        var candidates = dictionaryCandidates
+        let source = text as NSString
+        // Honorifics belong to the following noun in a reading run. Require a
+        // native prefix boundary and a dictionary noun with kanji; do not strip
+        // arbitrary kana strings in standalone dictionary lookup.
+        for prefix in native where ["お", "ご"].contains(source.substring(with: prefix)) {
+            for noun in dictionaryCandidates where noun.range.location == NSMaxRange(prefix) {
+                let nounText = source.substring(with: noun.range)
+                guard nounText.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }),
+                      noun.result.glosses.contains(where: { $0.partOfSpeech.contains("noun") }) else { continue }
+                var result = noun.result
+                let markedGlosses = result.glosses.map { gloss -> Gloss in
+                    var marked = gloss
+                    marked.labels.append("honorific form")
+                    return marked
+                }
+                result = DictionaryResult(word: result.word, reading: result.reading, glosses: markedGlosses,
+                                          source: result.source, alternatives: result.alternatives, status: result.status, entryID: result.entryID)
+                candidates.append(LexicalCandidate(range: NSRange(location: prefix.location, length: prefix.length + noun.range.length),
+                                                   result: result, priority: noun.priority, isInflected: true, isExpression: noun.isExpression))
+            }
+        }
         let length = text.utf16.count
-        let boundaries = Set([0, length] + native.flatMap { [$0.location, NSMaxRange($0)] })
+        var boundaries = Set([0, length] + native.flatMap { [$0.location, NSMaxRange($0)] })
+        let sentenceParticles: Set<String> = ["よ", "ね", "な", "さ", "ぞ", "ぜ", "わ"]
+        func isSentenceParticle(_ value: String) -> Bool {
+            let plain = String(value.reversed().drop(while: { $0 == "ー" }).reversed())
+            return sentenceParticles.contains(plain)
+        }
+        func isVerb(_ candidate: LexicalCandidate) -> Bool {
+            candidate.result.glosses.contains { $0.partOfSpeech.contains(where: { $0.contains("verb") }) }
+        }
+        // Native tokenization can put a verb ending and final particle in one
+        // token (てよー). A validated verb ending may split that token before
+        // the particle; retain the exact source offsets on both sides.
+        for candidate in candidates where isVerb(candidate) {
+            let end = NSMaxRange(candidate.range)
+            if let token = native.first(where: { $0.location < end && NSMaxRange($0) > end }),
+               isSentenceParticle(source.substring(with: NSRange(location: end, length: NSMaxRange(token) - end))) {
+                boundaries.insert(end)
+            }
+        }
         var costs = Array(repeating: Double.infinity, count: length + 1)
         var paths = Array<[Segment]?>(repeating: nil, count: length + 1)
         costs[0] = 0
@@ -280,6 +321,14 @@ final class TokenizerServiceImpl: TokenizerService {
                 let end = NSMaxRange(candidate.range)
                 guard end <= length, candidate.range.length > 0,
                       boundaries.contains(start), boundaries.contains(end) else { continue }
+                if candidate.isInflected {
+                    let absorbsParticle = candidates.contains { shorter in
+                        let shorterEnd = NSMaxRange(shorter.range)
+                        guard shorter.range.location == start, shorterEnd < end, isVerb(shorter) else { return false }
+                        return isSentenceParticle(ns.substring(with: NSRange(location: shorterEnd, length: end - shorterEnd)))
+                    }
+                    if absorbsParticle { continue }
+                }
                 let crossed = native.filter { $0.location > start && $0.location < end }
                 let particleCrossings = crossed.filter {
                     NSMaxRange($0) < end && particles.contains(ns.substring(with: $0))
@@ -289,11 +338,15 @@ final class TokenizerServiceImpl: TokenizerService {
                 let kanaReadingHomograph = candidate.isInflected == false && candidate.result.word != visible
                     && visible.unicodeScalars.allSatisfy { (0x3040...0x30FF).contains($0.value) }
                     && hasVerbInterpretation
-                let cost = 2.0 + Double(crossed.count) * 0.65
+                let isAuxiliary = candidate.result.glosses.isEmpty == false && candidate.result.glosses.allSatisfy {
+                    $0.partOfSpeech.contains("aux-v") || $0.partOfSpeech.contains("auxiliary verb")
+                }
+                let cost = 2.5 + Double(crossed.count) * 0.65
                     + Double(particleCrossings) * 3
                     + (candidate.isInflected ? 0.25 : 0)
                     + (kanaReadingHomograph ? 0.75 : 0)
                     + (candidate.isExpression ? 5 : 0)
+                    + (isAuxiliary ? 1.0 : 0)
                     - min(Double(candidate.priority), 100) * 0.008
                 var resolved = candidate.result
                 let competing = candidates.filter { $0.range == candidate.range }.flatMap { [$0.result] + $0.result.alternatives }
