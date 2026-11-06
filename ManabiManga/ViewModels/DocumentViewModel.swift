@@ -150,11 +150,15 @@ class DocumentViewModel: ObservableObject {
     func deleteDocument(_ document: Document) async {
         errorMessage = nil
         
+        // Do not leave a card rendering a managed object while deletion clears
+        // its nonoptional properties. Keep the ID before the object invalidates.
+        let documentID = document.id
+        documents.removeAll { $0.id == documentID }
+        groupDocumentsIntoSeries()
         do {
-            try await documentService.deleteDocument(document.id)
-            documents.removeAll { $0.id == document.id }
-            groupDocumentsIntoSeries()
+            try await documentService.deleteDocument(documentID)
         } catch {
+            await loadDocuments()
             errorMessage = error.localizedDescription
             showError = true
         }
