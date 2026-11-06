@@ -16,10 +16,17 @@ struct LocalMangaCorpusTests {
         let existing = try await service.fetchAllDocuments()
         let urls = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension.lowercased() == "pdf" && $0.lastPathComponent.hasPrefix("yotsuba") }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        for url in urls.prefix(4) where existing.contains(where: { $0.title == url.deletingPathExtension().lastPathComponent }) == false {
+        var titles = Set(existing.map(\.title))
+        var imported = 0
+        for url in urls.prefix(4) {
+            let metadataTitle = PDFDocument(url: url)?.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String
+            let title = metadataTitle.flatMap { $0.isEmpty ? nil : $0 } ?? url.deletingPathExtension().lastPathComponent
+            guard titles.insert(title).inserted else { continue }
             let document = try await service.importDocument(from: url)
             try await service.updateReadingPosition(document.id, page: 3, zoom: 1)
+            imported += 1
         }
+        #expect((try await service.fetchAllDocuments()).count == existing.count + imported)
         #expect((try await service.fetchAllDocuments()).isEmpty == false)
     }
 
