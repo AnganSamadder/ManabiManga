@@ -1,429 +1,376 @@
-//
-//  DictionaryService.swift
-//  ManabiManga
-//
-//  Dictionary lookup service with system and local dictionary support
-//
-
 import Foundation
-import UIKit
 import SQLite3
-
-// MARK: - Protocol
 
 protocol DictionaryService {
     func lookup(_ word: String, lemma: String?) async -> DictionaryResult?
+    func lexicalCandidates(in text: String) async -> [LexicalCandidate]
 }
 
-// MARK: - Models
+extension DictionaryService {
+    func lexicalCandidates(in text: String) async -> [LexicalCandidate] { [] }
+}
 
-struct DictionaryResult {
+struct DictionaryResult: Sendable {
     let word: String
     let reading: String
     let glosses: [Gloss]
     let source: DictionarySource
+    var alternatives: [DictionaryResult] = []
+    var status: DictionaryStatus = .found
+    var entryID: Int? = nil
 }
 
-struct Gloss {
+struct Gloss: Sendable {
     let definition: String
     let partOfSpeech: [String]
+    var labels: [String] = []
+    var senseID: Int? = nil
 }
 
-enum DictionarySource {
-    case system
-    case local
+enum DictionarySource: Sendable { case system, local }
+enum DictionaryStatus: Sendable { case found, notFound, unavailable }
+
+/// A dictionary match for an exact UTF-16 range of the unmodified input.
+/// Keep `result` with the selection: looking its lemma up again can choose a
+/// different homograph and discard the grammatical check used here.
+struct LexicalCandidate: Sendable {
+    let range: NSRange
+    let result: DictionaryResult
+    let priority: Int
+    let isInflected: Bool
+    let isExpression: Bool
 }
 
-// MARK: - Errors
+/// The SQLite connection, prepared statement and caches are owned by this actor.
+/// Opening occurs synchronously inside the first isolated operation, so the first
+/// lookup cannot race database initialization. No PDF/UI objects cross this actor.
+actor DictionaryServiceImpl: DictionaryService {
+    static let shared = DictionaryServiceImpl()
 
-enum DictionaryError: LocalizedError {
-    case databaseNotFound
-    case databaseOpenFailed
-    case queryFailed
-    case noResultsFound
-    
-    var errorDescription: String? {
-        switch self {
-        case .databaseNotFound:
-            return "Dictionary database not found"
-        case .databaseOpenFailed:
-            return "Failed to open dictionary database"
-        case .queryFailed:
-            return "Dictionary query failed"
-        case .noResultsFound:
-            return "No definition found"
-        }
-    }
-}
+    private let databaseURL: URL?
+    private var database: DictionaryDatabase?
+    private var attemptedOpen = false
+    private var terms = Set<String>()
+    private var entryCache: [Int: DictionaryEntry] = [:]
+    private var entryOrder: [Int] = []
+    private var matchCache: [String: [ResolvedMatch]] = [:]
+    private var matchOrder: [String] = []
+    private var runCache: [String: [LexicalCandidate]] = [:]
+    private var runOrder: [String] = []
 
-// MARK: - Implementation
+    init(databaseURL: URL? = Bundle.main.url(forResource: "jmdict", withExtension: "db")) {
+        self.databaseURL = databaseURL
+    }
 
-class DictionaryServiceImpl: DictionaryService {
-    
-    // LRU Cache for recent lookups
-    private let cache = LRUCache<String, DictionaryResult>(capacity: 100)
-    private var db: OpaquePointer?
-    private var hasShownDictionaryPrompt = false
-    
-    init() {
-        // Initialize database connection
-        Task {
-            await openDatabase()
-        }
-    }
-    
-    deinit {
-        closeDatabase()
-    }
-    
-    // MARK: - Main Lookup Method
-    
     func lookup(_ word: String, lemma: String?) async -> DictionaryResult? {
-        print("\n🔍 === DICTIONARY LOOKUP ===")
-        print("Word: \(word)")
-        print("Lemma: \(lemma ?? "nil")")
-        
-        // Check cache first
-        let cacheKey = "\(word)_\(lemma ?? "")"
-        if let cachedResult = cache.get(cacheKey) {
-            print("✅ Found in cache")
-            print("=== END LOOKUP ===\n")
-            return cachedResult
+        let normalized = Self.normalize(word)
+        guard Self.isLookupText(normalized) else { return nil }
+        guard prepareDatabase() else {
+            return DictionaryResult(word: word, reading: "", glosses: [], source: .local, status: .unavailable)
         }
-        
-        // Use local JMdict database only
-        print("🔍 Querying JMdict database...")
-        if let localResult = await lookupLocalDictionary(word, lemma: lemma) {
-            cache.set(cacheKey, localResult)
-            print("=== END LOOKUP ===\n")
-            return localResult
+        let deinflections = JapaneseDeinflector.forms(for: normalized)
+        var matches: [ResolvedMatch] = []
+        // Prefer an explicitly supplied base form only when morphology supports
+        // it. This resolves した -> する without blindly trusting an unrelated lemma.
+        if let lemma = lemma.map(Self.normalize), lemma != normalized,
+           let form = deinflections.first(where: { $0.term == lemma }) {
+            matches.append(contentsOf: resolveLexeme(lemma, requiredPOS: form.partsOfSpeech))
         }
-        
-        print("❌ No definition found")
-        print("=== END LOOKUP ===\n")
-        return nil
+        matches.append(contentsOf: resolveLexeme(normalized))
+        for form in deinflections {
+            matches.append(contentsOf: resolveLexeme(form.term, requiredPOS: form.partsOfSpeech))
+        }
+        // No prefix or fuzzy fallback: unknown words must stay unknown.
+        return combine(matches)
     }
-    
-    // MARK: - Local Dictionary Lookup
-    
-    private func lookupLocalDictionary(_ word: String, lemma: String?) async -> DictionaryResult? {
-        guard db != nil else {
-            print("⚠️ Local dictionary database not available")
-            return nil
-        }
-        
-        print("🔍 Querying local dictionary for: \(word)")
-        
-        // Try exact match first
-        if let result = await queryDatabase(word: word, matchType: .exact) {
-            print("✅ Found exact match in local dictionary")
-            return result
-        }
-        
-        // Try lemma match if available
-        if let lemma = lemma, lemma != word {
-            print("🔍 Trying lemma: \(lemma)")
-            if let result = await queryDatabase(word: lemma, matchType: .exact) {
-                print("✅ Found lemma match in local dictionary")
-                return result
-            }
-        }
-        
-        // Try de-inflection
-        let deinflectedForms = deinflect(word)
-        if !deinflectedForms.isEmpty {
-            print("🔍 Trying de-inflected forms: \(deinflectedForms)")
-        }
-        for form in deinflectedForms {
-            if let result = await queryDatabase(word: form, matchType: .exact) {
-                print("✅ Found de-inflected match in local dictionary")
-                return result
-            }
-        }
-        
-        // Try prefix match as last resort
-        if let result = await queryDatabase(word: word, matchType: .prefix) {
-            print("✅ Found prefix match in local dictionary")
-            return result
-        }
-        
-        print("❌ No match found in local dictionary")
-        return nil
-    }
-    
-    // MARK: - Database Operations
-    
-    private func openDatabase() async {
-        // Try to open the database from the app bundle
-        guard let dbPath = Bundle.main.path(forResource: "jmdict", ofType: "db") else {
-            print("⚠️ Dictionary database not found in bundle - will use system dictionary only")
-            return
-        }
-        
-        let result = sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READONLY, nil)
-        if result != SQLITE_OK {
-            print("❌ Failed to open dictionary database: \(result)")
-            db = nil
-        } else {
-            print("✅ Dictionary database opened successfully")
-        }
-    }
-    
-    private func closeDatabase() {
-        if let db = db {
-            sqlite3_close(db)
-            self.db = nil
-        }
-    }
-    
-    private enum MatchType {
-        case exact
-        case prefix
-    }
-    
-    private func queryDatabase(word: String, matchType: MatchType) async -> DictionaryResult? {
-        guard let db = db else {
-            return nil
-        }
-        
-        let query: String
-        switch matchType {
-        case .exact:
-            query = """
-                SELECT kanji, reading, glosses, pos
-                FROM entries
-                WHERE kanji = ? OR reading = ?
-                LIMIT 1
-                """
-        case .prefix:
-            query = """
-                SELECT kanji, reading, glosses, pos
-                FROM entries
-                WHERE kanji LIKE ? || '%' OR reading LIKE ? || '%'
-                LIMIT 1
-                """
-        }
-        
-        var statement: OpaquePointer?
-        let prepareResult = sqlite3_prepare_v2(db, query, -1, &statement, nil)
-        guard prepareResult == SQLITE_OK else {
-            if let errorMsg = sqlite3_errmsg(db) {
-                print("❌ SQL prepare error: \(String(cString: errorMsg))")
-            }
-            print("❌ SQL prepare failed with code: \(prepareResult)")
-            return nil
-        }
-        
-        defer {
-            sqlite3_finalize(statement)
-        }
-        
-        // Bind parameters
-        let bindResult1 = sqlite3_bind_text(statement, 1, (word as NSString).utf8String, -1, nil)
-        let bindResult2 = sqlite3_bind_text(statement, 2, (word as NSString).utf8String, -1, nil)
-        
-        if bindResult1 != SQLITE_OK || bindResult2 != SQLITE_OK {
-            print("❌ SQL bind failed: \(bindResult1), \(bindResult2)")
-            return nil
-        }
-        
-        print("🔍 Executing query: \(query)")
-        print("🔍 With parameter: \(word)")
-        
-        // Execute query
-        let stepResult = sqlite3_step(statement)
-        guard stepResult == SQLITE_ROW else {
-            if stepResult == SQLITE_DONE {
-                print("❌ Query returned no rows (SQLITE_DONE)")
-            } else {
-                if let errorMsg = sqlite3_errmsg(db) {
-                    print("❌ SQL step error: \(String(cString: errorMsg))")
+
+    func lexicalCandidates(in text: String) async -> [LexicalCandidate] {
+        guard !text.isEmpty, text.count <= 160, prepareDatabase(), !Task.isCancelled else { return [] }
+        if let cached = runCache[text] { return cached }
+        let characters = Array(text)
+        var offsets = [0]
+        for character in characters { offsets.append(offsets.last! + String(character).utf16.count) }
+        var candidates: [LexicalCandidate] = []
+        for start in characters.indices {
+            if Task.isCancelled { return [] }
+            var surface = ""
+            for end in start..<min(start + 24, characters.count) {
+                let character = characters[end]
+                guard Self.isWordCharacter(character) else { break }
+                surface.append(character)
+                let normalized = Self.normalize(surface)
+                let range = NSRange(location: offsets[start], length: offsets[end + 1] - offsets[start])
+                let exact = resolveLexeme(normalized)
+                if let result = combine(exact), let first = exact.first {
+                    candidates.append(LexicalCandidate(range: range, result: result,
+                        priority: first.priority, isInflected: false, isExpression: first.isExpression))
                 }
-                print("❌ SQL step failed with code: \(stepResult)")
+                // Single-character fragments provide little grammatical evidence.
+                guard end > start else { continue }
+                var seen = Set<String>()
+                for form in JapaneseDeinflector.forms(for: normalized) {
+                    let matches = resolveLexeme(form.term, requiredPOS: form.partsOfSpeech)
+                    guard let result = combine(matches), let first = matches.first else { continue }
+                    let identity = "\(result.entryID ?? 0):\(result.word):\(result.reading)"
+                    guard seen.insert(identity).inserted else { continue }
+                    candidates.append(LexicalCandidate(range: range, result: result,
+                        priority: first.priority, isInflected: true, isExpression: first.isExpression))
+                }
             }
-            return nil
         }
-        
-        print("✅ Query returned a row")
-        
-        // Extract results
-        let kanji = String(cString: sqlite3_column_text(statement, 0))
-        let reading = String(cString: sqlite3_column_text(statement, 1))
-        let glossesJSON = String(cString: sqlite3_column_text(statement, 2))
-        let posJSON = String(cString: sqlite3_column_text(statement, 3))
-        
-        // Parse JSON arrays
-        guard let glossesArray = parseJSONArray(glossesJSON),
-              let posArray = parseJSONArray(posJSON) else {
-            return nil
-        }
-        
-        // Create glosses
-        let glosses = glossesArray.enumerated().map { index, definition in
-            let pos = index < posArray.count ? [posArray[index]] : []
-            return Gloss(definition: definition, partOfSpeech: pos)
-        }
-        
-        return DictionaryResult(
-            word: kanji,
-            reading: reading,
-            glosses: glosses,
-            source: .local
-        )
+        // FIFO caches are intentionally bounded. The immutable term index avoids
+        // thousands of failed SQL queries while exploring a text run.
+        if runOrder.count >= 64 { runCache.removeValue(forKey: runOrder.removeFirst()) }
+        runOrder.append(text)
+        runCache[text] = candidates
+        return candidates
     }
-    
-    private func parseJSONArray(_ jsonString: String) -> [String]? {
-        guard let data = jsonString.data(using: .utf8),
-              let array = try? JSONDecoder().decode([String].self, from: data) else {
-            return nil
-        }
-        return array
+
+    private func prepareDatabase() -> Bool {
+        if attemptedOpen { return database != nil }
+        attemptedOpen = true
+        guard let databaseURL, let opened = DictionaryDatabase(url: databaseURL) else { return false }
+        guard let indexedTerms = opened.allTerms() else { return false }
+        database = opened
+        terms = indexedTerms
+        return true
     }
-    
-    // MARK: - De-inflection
-    
-    private func deinflect(_ word: String) -> [String] {
-        var forms: [String] = []
-        
-        // Common verb suffixes
-        let verbSuffixes = [
-            ("た", "る"),      // past tense
-            ("って", "る"),    // te-form
-            ("んで", "む"),    // te-form
-            ("いて", "く"),    // te-form
-            ("して", "する"),  // te-form
-            ("ます", "る"),    // polite form
-            ("ません", "る"),  // negative polite
-            ("ました", "る"),  // past polite
-            ("ない", "る"),    // negative
-            ("なかった", "る"), // past negative
-        ]
-        
-        // Common adjective suffixes
-        let adjectiveSuffixes = [
-            ("かった", "い"),  // past
-            ("くない", "い"),  // negative
-            ("くて", "い"),    // te-form
-        ]
-        
-        // Try verb de-inflection
-        for (suffix, replacement) in verbSuffixes {
-            if word.hasSuffix(suffix) {
-                let base = String(word.dropLast(suffix.count))
-                forms.append(base + replacement)
+
+    private func resolve(_ term: String, requiredPOS: Set<String>? = nil) -> [ResolvedMatch] {
+        guard terms.contains(term), let database else { return [] }
+        let cacheKey = term + "|" + (requiredPOS?.sorted().joined(separator: ",") ?? "")
+        if let cached = matchCache[cacheKey] { return cached }
+        var matches: [ResolvedMatch] = []
+        for (id, priority, json) in database.rows(for: term) {
+            let entry: DictionaryEntry
+            if let cached = entryCache[id] {
+                entry = cached
+            } else {
+                guard let decoded = try? JSONDecoder().decode(DictionaryEntry.self, from: Data(json.utf8)) else { continue }
+                entry = decoded
+                if entryOrder.count >= 512 { entryCache.removeValue(forKey: entryOrder.removeFirst()) }
+                entryOrder.append(id)
+                entryCache[id] = decoded
             }
+            matches.append(contentsOf: entry.matches(term: term, priority: priority, requiredPOS: requiredPOS))
         }
-        
-        // Try adjective de-inflection
-        for (suffix, replacement) in adjectiveSuffixes {
-            if word.hasSuffix(suffix) {
-                let base = String(word.dropLast(suffix.count))
-                forms.append(base + replacement)
-            }
+        matches.sort {
+            if $0.priority != $1.priority { return $0.priority > $1.priority }
+            if $0.isPrimarySpelling != $1.isPrimarySpelling { return $0.isPrimarySpelling }
+            if $0.readingPriority != $1.readingPriority { return $0.readingPriority > $1.readingPriority }
+            if $0.result.entryID != $1.result.entryID { return ($0.result.entryID ?? 0) < ($1.result.entryID ?? 0) }
+            if $0.result.word != $1.result.word { return $0.result.word < $1.result.word }
+            return $0.result.reading < $1.result.reading
         }
-        
-        return forms
+        if matchOrder.count >= 2048 { matchCache.removeValue(forKey: matchOrder.removeFirst()) }
+        matchOrder.append(cacheKey)
+        matchCache[cacheKey] = matches
+        return matches
+    }
+
+    private func resolveLexeme(_ term: String, requiredPOS: Set<String>? = nil) -> [ResolvedMatch] {
+        let exact = resolve(term, requiredPOS: requiredPOS)
+        if !exact.isEmpty { return exact }
+        // JMdict stores many noun + suru verbs under the noun (勉強, 運動).
+        // Accept the combined surface only when that entry explicitly has vs.
+        let suru: Set<String> = ["vs", "vs-i", "vs-s"]
+        guard term.hasSuffix("する"), term.count > 2,
+              requiredPOS == nil || !suru.isDisjoint(with: requiredPOS!) else { return [] }
+        return resolve(String(term.dropLast(2)), requiredPOS: ["vs"])
+    }
+
+    private func combine(_ matches: [ResolvedMatch]) -> DictionaryResult? {
+        var seen = Set<String>()
+        let distinct = matches.filter {
+            let result = $0.result
+            return seen.insert("\(result.entryID ?? 0):\(result.word):\(result.reading)").inserted
+        }
+        guard var first = distinct.first?.result else { return nil }
+        first.alternatives = distinct.dropFirst().map(\.result)
+        return first
+    }
+
+    private static func normalize(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCompatibilityMapping
+    }
+
+    private static func isLookupText(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 160 && text.contains(where: isWordCharacter)
+            && !text.contains("%") && !text.contains("_")
+    }
+
+    private static func isWordCharacter(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy {
+            CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0)
+                || CharacterSet.nonBaseCharacters.contains($0) || "々〆ヶー".unicodeScalars.contains($0)
+        }
     }
 }
 
-// MARK: - LRU Cache
+private struct ResolvedMatch {
+    let result: DictionaryResult
+    let priority: Int
+    let isExpression: Bool
+    let isPrimarySpelling: Bool
+    let readingPriority: Int
+}
 
-private class LRUCache<Key: Hashable, Value> {
-    private class Node {
-        let key: Key
-        var value: Value
-        var prev: Node?
-        var next: Node?
-        
-        init(key: Key, value: Value) {
-            self.key = key
-            self.value = value
-        }
+private struct DictionaryEntry: Decodable {
+    struct Spelling: Decodable {
+        let text: String
+        let priority: Int
+        let info: [String]
     }
-    
-    private let capacity: Int
-    private var cache: [Key: Node] = [:]
-    private var head: Node?
-    private var tail: Node?
-    
-    init(capacity: Int) {
-        self.capacity = capacity
+    struct Reading: Decodable {
+        let text: String
+        let priority: Int
+        let restrictions: [String]
+        let noKanji: Bool
+        let info: [String]
     }
-    
-    func get(_ key: Key) -> Value? {
-        guard let node = cache[key] else {
-            return nil
-        }
-        
-        // Move to front (most recently used)
-        moveToFront(node)
-        return node.value
+    struct Sense: Decodable {
+        let glosses: [String]
+        let pos: [String]
+        let restrictedKanji: [String]
+        let restrictedReadings: [String]
+        let labels: [String]
     }
-    
-    func set(_ key: Key, _ value: Value) {
-        if let existingNode = cache[key] {
-            // Update existing node
-            existingNode.value = value
-            moveToFront(existingNode)
-        } else {
-            // Create new node
-            let newNode = Node(key: key, value: value)
-            cache[key] = newNode
-            addToFront(newNode)
-            
-            // Evict if over capacity
-            if cache.count > capacity {
-                evictLRU()
+    let id: Int
+    let spellings: [Spelling]
+    let readings: [Reading]
+    let senses: [Sense]
+
+    func matches(term: String, priority: Int, requiredPOS: Set<String>?) -> [ResolvedMatch] {
+        let exactSpellings = spellings.filter { $0.text.precomposedStringWithCompatibilityMapping == term }
+        let isSpelling = !exactSpellings.isEmpty
+        var results: [ResolvedMatch] = []
+        var seen = Set<String>()
+        for reading in readings where isSpelling || reading.text.precomposedStringWithCompatibilityMapping == term {
+            if isSpelling && reading.noKanji { continue }
+            let validSpellings = (isSpelling ? exactSpellings : spellings).filter {
+                !reading.noKanji && (reading.restrictions.isEmpty || reading.restrictions.contains($0.text))
+            }.sorted { $0.priority > $1.priority }
+            let variants: [Spelling?] = validSpellings.isEmpty ? [nil] : validSpellings.map { $0 }
+            for spelling in variants {
+                if isSpelling && spelling == nil { continue }
+                let eligible = senses.enumerated().filter { _, sense in
+                    (sense.restrictedReadings.isEmpty || sense.restrictedReadings.contains(reading.text))
+                    && (sense.restrictedKanji.isEmpty || spelling.map { sense.restrictedKanji.contains($0.text) } == true)
+                    && (requiredPOS == nil || !Set(sense.pos).isDisjoint(with: requiredPOS!))
+                }
+                guard !eligible.isEmpty else { continue }
+                // Alternate spellings with identical reading/senses are one
+                // result; different restricted meanings remain inspectable.
+                let identity = reading.text + ":" + eligible.map { String($0.offset) }.joined(separator: ",")
+                guard seen.insert(identity).inserted else { continue }
+                let glosses = eligible.map { index, sense in
+                    Gloss(definition: sense.glosses.joined(separator: "; "),
+                          partOfSpeech: sense.pos.map(Self.displayPartOfSpeech),
+                          labels: Array(Set(sense.labels + (spelling?.info ?? []) + reading.info)).sorted(),
+                          senseID: index)
+                }
+                let prefersKana = !isSpelling && eligible.allSatisfy {
+                    $0.element.labels.contains("word usually written using kana alone")
+                }
+                let result = DictionaryResult(word: prefersKana ? reading.text : (spelling?.text ?? reading.text),
+                    reading: reading.text, glosses: glosses, source: .local, entryID: id)
+                results.append(ResolvedMatch(result: result,
+                    priority: isSpelling ? (spelling?.priority ?? priority) : reading.priority,
+                    isExpression: eligible.allSatisfy { $0.element.pos.contains("exp") },
+                    isPrimarySpelling: spelling == nil || spelling?.text == spellings.first?.text,
+                    readingPriority: reading.priority))
             }
         }
+        return results
     }
-    
-    private func moveToFront(_ node: Node) {
-        guard node !== head else { return }
-        
-        // Remove from current position
-        remove(node)
-        
-        // Add to front
-        addToFront(node)
+
+    private static func displayPartOfSpeech(_ code: String) -> String {
+        switch code {
+        case "n": return "noun"
+        case "n-adv": return "adverbial noun"
+        case "n-t": return "temporal noun"
+        case "n-pr": return "proper noun"
+        case "adj-i", "adj-ix": return "い-adjective"
+        case "adj-na": return "な-adjective"
+        case "adj-no": return "の-adjective"
+        case "adv", "adv-to": return "adverb"
+        case "v1", "v1-s": return "ichidan verb"
+        case "vk": return "くる verb"
+        case "vs", "vs-i", "vs-s": return "する verb"
+        case "vi": return "intransitive"
+        case "vt": return "transitive"
+        case "exp": return "expression"
+        case "prt": return "particle"
+        case "int": return "interjection"
+        case "conj": return "conjunction"
+        case "pref": return "prefix"
+        case "suf": return "suffix"
+        case "ctr": return "counter"
+        default: return code.hasPrefix("v5") ? "godan verb" : code
+        }
     }
-    
-    private func addToFront(_ node: Node) {
-        node.next = head
-        node.prev = nil
-        
-        if let head = head {
-            head.prev = node
+}
+
+/// Only accessed from DictionaryServiceImpl; deinit closes its connection and
+/// prepared statements together, avoiding non-Sendable pointer escape from actor
+/// deinitialization under newer Swift concurrency checking.
+private final class DictionaryDatabase {
+    private var handle: OpaquePointer?
+    private var lookupStatement: OpaquePointer?
+    private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+    init?(url: URL) {
+        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            if let handle { sqlite3_close(handle) }
+            handle = nil
+            return nil
         }
-        
-        head = node
-        
-        if tail == nil {
-            tail = node
+        var versionStatement: OpaquePointer?
+        defer { sqlite3_finalize(versionStatement) }
+        guard sqlite3_prepare_v2(handle, "PRAGMA user_version", -1, &versionStatement, nil) == SQLITE_OK,
+              sqlite3_step(versionStatement) == SQLITE_ROW,
+              sqlite3_column_int(versionStatement, 0) == 2,
+              sqlite3_prepare_v2(handle, "SELECT e.id, t.priority, e.data FROM terms t JOIN entries e ON e.id = t.entry_id WHERE t.term = ? ORDER BY t.priority DESC, e.id", -1, &lookupStatement, nil) == SQLITE_OK else {
+            sqlite3_finalize(lookupStatement)
+            lookupStatement = nil
+            sqlite3_close_v2(handle)
+            handle = nil
+            return nil
         }
     }
-    
-    private func remove(_ node: Node) {
-        if let prev = node.prev {
-            prev.next = node.next
-        } else {
-            head = node.next
-        }
-        
-        if let next = node.next {
-            next.prev = node.prev
-        } else {
-            tail = node.prev
-        }
-        
-        node.prev = nil
-        node.next = nil
+
+    deinit {
+        sqlite3_finalize(lookupStatement)
+        sqlite3_close(handle)
     }
-    
-    private func evictLRU() {
-        guard let tail = tail else { return }
-        
-        cache.removeValue(forKey: tail.key)
-        remove(tail)
+
+    func allTerms() -> Set<String>? {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "SELECT DISTINCT term FROM terms", -1, &statement, nil) == SQLITE_OK else { return nil }
+        defer { sqlite3_finalize(statement) }
+        var result = Set<String>()
+        var step = sqlite3_step(statement)
+        while step == SQLITE_ROW {
+            guard let value = sqlite3_column_text(statement, 0) else { return nil }
+            result.insert(String(cString: value))
+            step = sqlite3_step(statement)
+        }
+        return step == SQLITE_DONE && !result.isEmpty ? result : nil
+    }
+
+    func rows(for term: String) -> [(Int, Int, String)] {
+        guard let statement = lookupStatement else { return [] }
+        sqlite3_reset(statement)
+        sqlite3_clear_bindings(statement)
+        guard sqlite3_bind_text(statement, 1, term, -1, transient) == SQLITE_OK else { return [] }
+        var result: [(Int, Int, String)] = []
+        var step = sqlite3_step(statement)
+        while step == SQLITE_ROW {
+            if let json = sqlite3_column_text(statement, 2) {
+                result.append((Int(sqlite3_column_int64(statement, 0)), Int(sqlite3_column_int(statement, 1)), String(cString: json)))
+            }
+            step = sqlite3_step(statement)
+        }
+        return step == SQLITE_DONE ? result : []
     }
 }
