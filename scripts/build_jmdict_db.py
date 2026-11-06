@@ -46,11 +46,13 @@ def parse_entry(element, entity_codes=None):
     entity_codes = entity_codes or {}
     spellings = [
         {"text": node.findtext("keb"), "priority": priority(texts(node, "ke_pri")),
+         **({"priorityTags": texts(node, "ke_pri")} if texts(node, "ke_pri") else {}),
          "info": texts(node, "ke_inf")}
         for node in element.findall("k_ele")
     ]
     readings = [
         {"text": node.findtext("reb"), "priority": priority(texts(node, "re_pri")),
+         **({"priorityTags": texts(node, "re_pri")} if texts(node, "re_pri") else {}),
          "restrictions": texts(node, "re_restr"),
          "noKanji": node.find("re_nokanji") is not None, "info": texts(node, "re_inf")}
         for node in element.findall("r_ele")
@@ -140,7 +142,7 @@ def build(source, output, minimum_entries=200_000):
             "term_count": connection.execute("SELECT COUNT(*) FROM terms").fetchone()[0],
             "license": "CC-BY-SA-4.0", "license_url": LICENSE_URL,
             "copyright": "James William Breen and the Electronic Dictionary Research and Development Group",
-            "transformation": "Indexed all spellings/readings and all English senses; preserved reading and sense restrictions and POS inheritance.",
+            "transformation": "Indexed all spellings/readings and all English senses; preserved reading and sense restrictions, POS inheritance, and raw form-specific priority tags.",
         }
         connection.executemany("INSERT INTO metadata VALUES (?, ?)",
                                [(key, json.dumps(value, ensure_ascii=False)) for key, value in provenance.items()])
@@ -151,6 +153,8 @@ def build(source, output, minimum_entries=200_000):
             raise ValueError("Dictionary contains dangling term references")
         connection.execute("VACUUM")
         connection.close()
+        if temporary.stat().st_size >= 100 * 1024 * 1024:
+            raise ValueError("Bundled dictionary exceeds the repository's 100 MiB file limit")
         provenance["database_sha256"] = hashlib.sha256(temporary.read_bytes()).hexdigest()
         temporary_provenance = Path(directory) / "jmdict.provenance.json"
         temporary_provenance.write_text(

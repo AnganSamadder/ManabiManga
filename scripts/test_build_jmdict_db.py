@@ -31,6 +31,12 @@ class DictionaryBuildTests(unittest.TestCase):
         self.assertEqual(entry["senses"][1]["restrictedKanji"], ["奇麗"])
         self.assertEqual(entry["senses"][1]["restrictedReadings"], ["きれい"])
 
+    def test_preserves_priority_evidence_instead_of_only_a_maximum(self):
+        xml = ENTRY.replace('<ke_pri>ichi1</ke_pri>',
+                            '<ke_pri>ichi1</ke_pri><ke_pri>news1</ke_pri><ke_pri>nf15</ke_pri>')
+        entry = parse_entry(ET.fromstring(xml))
+        self.assertEqual(entry["spellings"][0]["priorityTags"], ["ichi1", "news1", "nf15"])
+
     def test_indexes_every_form_and_refuses_partial_replacement(self):
         xml = ('<!DOCTYPE JMdict [<!ELEMENT JMdict (entry*)>]><JMdict>' + ENTRY + '</JMdict>').encode()
         with tempfile.TemporaryDirectory() as directory:

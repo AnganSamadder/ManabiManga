@@ -77,9 +77,8 @@ actor DictionaryServiceImpl: DictionaryService {
             matches.append(contentsOf: resolveLexeme(lemma, requiredPOS: form.partsOfSpeech))
         }
         matches.append(contentsOf: resolveLexeme(normalized))
-        for form in deinflections {
-            matches.append(contentsOf: resolveLexeme(form.term, requiredPOS: form.partsOfSpeech))
-        }
+        matches.append(contentsOf: resolveInflections(normalized, forms: deinflections))
+        if matches.isEmpty { matches = resolveEmphaticEnding(normalized) }
         // No prefix or fuzzy fallback: unknown words must stay unknown.
         return combine(matches)
     }
@@ -107,14 +106,18 @@ actor DictionaryServiceImpl: DictionaryService {
                 }
                 // Single-character fragments provide little grammatical evidence.
                 guard end > start else { continue }
-                var seen = Set<String>()
-                for form in JapaneseDeinflector.forms(for: normalized) {
-                    let matches = resolveLexeme(form.term, requiredPOS: form.partsOfSpeech)
-                    guard let result = combine(matches), let first = matches.first else { continue }
-                    let identity = "\(result.entryID ?? 0):\(result.word):\(result.reading)"
-                    guard seen.insert(identity).inserted else { continue }
+                let inflected = resolveInflections(normalized)
+                if let result = combine(inflected), let first = inflected.first {
                     candidates.append(LexicalCandidate(range: range, result: result,
                         priority: first.priority, isInflected: true, isExpression: first.isExpression))
+                }
+                if exact.isEmpty && inflected.isEmpty {
+                    let emphatic = resolveEmphaticEnding(normalized)
+                    if let result = combine(emphatic), let first = emphatic.first {
+                        // The range still includes the drawn emphatic marks.
+                        candidates.append(LexicalCandidate(range: range, result: result,
+                            priority: first.priority, isInflected: true, isExpression: first.isExpression))
+                    }
                 }
             }
         }
@@ -154,18 +157,57 @@ actor DictionaryServiceImpl: DictionaryService {
             }
             matches.append(contentsOf: entry.matches(term: term, priority: priority, requiredPOS: requiredPOS))
         }
-        matches.sort {
-            if $0.priority != $1.priority { return $0.priority > $1.priority }
-            if $0.isPrimarySpelling != $1.isPrimarySpelling { return $0.isPrimarySpelling }
-            if $0.readingPriority != $1.readingPriority { return $0.readingPriority > $1.readingPriority }
-            if $0.result.entryID != $1.result.entryID { return ($0.result.entryID ?? 0) < ($1.result.entryID ?? 0) }
-            if $0.result.word != $1.result.word { return $0.result.word < $1.result.word }
-            return $0.result.reading < $1.result.reading
-        }
+        matches.sort(by: Self.ranksBefore)
         if matchOrder.count >= 2048 { matchCache.removeValue(forKey: matchOrder.removeFirst()) }
         matchOrder.append(cacheKey)
         matchCache[cacheKey] = matches
         return matches
+    }
+
+    private static func ranksBefore(_ lhs: ResolvedMatch, _ rhs: ResolvedMatch) -> Bool {
+        if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
+        // A known irregular paradigm is more specific evidence than applying a
+        // generic suffix to the same spelling. Keep competing roots available.
+        if lhs.usesIrregularParadigm != rhs.usesIrregularParadigm { return lhs.usesIrregularParadigm }
+        // ichi1 marks general vocabulary. News frequency alone over-promotes
+        // specialized homophones in dialogue (e.g. naval mines over dislike).
+        if lhs.isGeneralVocabulary != rhs.isGeneralVocabulary { return lhs.isGeneralVocabulary }
+        // Kana input is evidence for an entry explicitly marked as normally
+        // written in kana. Never apply this preference to a kanji spelling match.
+        if lhs.isPreferredKanaForm != rhs.isPreferredKanaForm { return lhs.isPreferredKanaForm }
+        if lhs.prioritySourceCount != rhs.prioritySourceCount { return lhs.prioritySourceCount > rhs.prioritySourceCount }
+        if lhs.isPrimarySpelling != rhs.isPrimarySpelling { return lhs.isPrimarySpelling }
+        if lhs.readingPriority != rhs.readingPriority { return lhs.readingPriority > rhs.readingPriority }
+        if lhs.result.entryID != rhs.result.entryID { return (lhs.result.entryID ?? 0) < (rhs.result.entryID ?? 0) }
+        if lhs.result.word != rhs.result.word { return lhs.result.word < rhs.result.word }
+        return lhs.result.reading < rhs.result.reading
+    }
+
+    private func resolveInflections(_ term: String, forms: [JapaneseDeinflector.Form]? = nil) -> [ResolvedMatch] {
+        var matches: [ResolvedMatch] = []
+        for form in forms ?? JapaneseDeinflector.forms(for: term) {
+            matches.append(contentsOf: resolveLexeme(form.term, requiredPOS: form.partsOfSpeech).map {
+                var match = $0
+                match.usesIrregularParadigm = form.usesIrregularParadigm
+                return match
+            })
+        }
+        return matches.sorted(by: Self.ranksBefore)
+    }
+
+    /// Remove at most two added long-vowel marks, and only after the full surface
+    /// failed lookup. Require grammatical inflection evidence in the remainder:
+    /// a mere noun match can turn an unknown name such as ハリー into ハリ.
+    private func resolveEmphaticEnding(_ term: String) -> [ResolvedMatch] {
+        var stem = term
+        for _ in 0..<2 {
+            guard stem.last == "ー" else { break }
+            stem.removeLast()
+            guard stem.contains(where: { $0 != "ー" }) else { break }
+            let matches = resolveInflections(stem)
+            if !matches.isEmpty { return matches }
+        }
+        return []
     }
 
     private func resolveLexeme(_ term: String, requiredPOS: Set<String>? = nil) -> [ResolvedMatch] {
@@ -202,7 +244,7 @@ actor DictionaryServiceImpl: DictionaryService {
     private static func isWordCharacter(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy {
             CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0)
-                || CharacterSet.nonBaseCharacters.contains($0) || "々〆ヶー".unicodeScalars.contains($0)
+                || CharacterSet.nonBaseCharacters.contains($0) || "々〆ヶー〇〻".unicodeScalars.contains($0)
         }
     }
 }
@@ -213,17 +255,23 @@ private struct ResolvedMatch {
     let isExpression: Bool
     let isPrimarySpelling: Bool
     let readingPriority: Int
+    let isGeneralVocabulary: Bool
+    let isPreferredKanaForm: Bool
+    let prioritySourceCount: Int
+    var usesIrregularParadigm = false
 }
 
 private struct DictionaryEntry: Decodable {
     struct Spelling: Decodable {
         let text: String
         let priority: Int
+        let priorityTags: [String]?
         let info: [String]
     }
     struct Reading: Decodable {
         let text: String
         let priority: Int
+        let priorityTags: [String]?
         let restrictions: [String]
         let noKanji: Bool
         let info: [String]
@@ -274,11 +322,28 @@ private struct DictionaryEntry: Decodable {
                 }
                 let result = DictionaryResult(word: prefersKana ? reading.text : (spelling?.text ?? reading.text),
                     reading: reading.text, glosses: glosses, source: .local, entryID: id)
+                let priorityTags = isSpelling ? (spelling?.priorityTags ?? []) : (reading.priorityTags ?? [])
+                // news and nf are two views of the same source, so count them
+                // once. Duplicated spelling/reading tags never count twice.
+                let prioritySources = Set(priorityTags.compactMap { tag -> String? in
+                    if tag.hasPrefix("news") || tag.hasPrefix("nf") { return "news" }
+                    for source in ["ichi", "gai", "spec"] where tag.hasPrefix(source) { return source }
+                    return nil
+                })
                 results.append(ResolvedMatch(result: result,
                     priority: isSpelling ? (spelling?.priority ?? priority) : reading.priority,
-                    isExpression: eligible.allSatisfy { $0.element.pos.contains("exp") },
+                    // Adverbs and inflecting verbs remain lexical words. Other exp
+                    // combinations, particularly particles (には/てよ), retain
+                    // the phrase penalty so they do not swallow adjacent words.
+                    isExpression: eligible.allSatisfy {
+                        $0.element.pos.contains("exp")
+                            && !$0.element.pos.contains(where: { ["adv", "adv-to"].contains($0) || $0.hasPrefix("v") })
+                    },
                     isPrimarySpelling: spelling == nil || spelling?.text == spellings.first?.text,
-                    readingPriority: reading.priority))
+                    readingPriority: reading.priority,
+                    isGeneralVocabulary: priorityTags.contains("ichi1"),
+                    isPreferredKanaForm: prefersKana,
+                    prioritySourceCount: prioritySources.count))
             }
         }
         return results

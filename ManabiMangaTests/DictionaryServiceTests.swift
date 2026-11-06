@@ -65,6 +65,95 @@ struct DictionaryServiceTests {
         #expect(([did] + did.alternatives).contains { $0.word == "する" })
     }
 
+    @Test(arguments: [("いっぱい", "一杯", "一敗"), ("きらい", "嫌い", "機雷")])
+    func generalVocabularyEvidenceRanksKanaHomographs(pair: (String, String, String)) async throws {
+        let result = try #require(await service.lookup(pair.0, lemma: nil))
+        #expect(result.word == pair.1)
+        #expect(result.alternatives.contains { $0.word == pair.2 })
+    }
+
+    @Test(arguments: ["わかったー", "わかったーー", "いったー"])
+    func emphaticEndingsPreserveTheFullCandidateRange(surface: String) async throws {
+        let text = "𠮷" + surface
+        let candidates = await service.lexicalCandidates(in: text)
+        let candidate = try #require(candidates.first {
+            $0.range == NSRange(location: 2, length: surface.utf16.count)
+        })
+        #expect((text as NSString).substring(with: candidate.range) == surface)
+        #expect(candidate.result.status == .found)
+        let result = try #require(await service.lookup(surface, lemma: nil))
+        let meanings = [result] + result.alternatives
+        if surface.hasPrefix("いった") {
+            #expect(meanings.contains { $0.word == "行く" })
+            #expect(meanings.contains { $0.word == "言う" })
+        } else {
+            #expect(meanings.contains { $0.reading == "わかる" })
+        }
+    }
+
+    @Test func emphaticFallbackIsBoundedAndProtectsLexicalLongVowels() async throws {
+        let coffee = try #require(await service.lookup("コーヒー", lemma: nil))
+        #expect(coffee.glosses.contains { $0.definition.contains("coffee") })
+        let candidates = await service.lexicalCandidates(in: "コーヒー")
+        let full = try #require(candidates.first { $0.range == NSRange(location: 0, length: 4) })
+        #expect(full.result.entryID == coffee.entryID)
+        #expect(full.isInflected == false)
+        #expect(await service.lookup("ぬょぬょー", lemma: nil) == nil)
+        #expect(await service.lookup("わかったーーー", lemma: nil) == nil)
+        #expect(await service.lookup("ーー", lemma: nil) == nil)
+    }
+
+    @Test func unknownLexicalLongVowelDoesNotBecomeAnUnrelatedNoun() async {
+        #expect(await service.lookup("ハリー", lemma: nil) == nil)
+        let candidates = await service.lexicalCandidates(in: "ハリー")
+        #expect(candidates.contains { $0.range == NSRange(location: 0, length: 3) } == false)
+        // A known noun underneath a final mark is not grammatical evidence.
+        #expect(await service.lookup("いっぱいー", lemma: nil) == nil)
+    }
+
+    @Test func japaneseNumericMarkCanBeMatched() async throws {
+        let result = try #require(await service.lookup("〇", lemma: nil))
+        #expect(result.status == .found)
+        let candidates = await service.lexicalCandidates(in: "〇")
+        #expect(candidates.contains { $0.range == NSRange(location: 0, length: 1) })
+    }
+
+    @Test func adverbsWithAnExpressionTagAreStillLexicalWords() async throws {
+        let candidates = await service.lexicalCandidates(in: "もうすぐ")
+        let candidate = try #require(candidates.first { $0.range == NSRange(location: 0, length: 4) })
+        #expect(candidate.isExpression == false)
+        #expect(candidate.result.glosses.contains { $0.partOfSpeech.contains("adverb") })
+    }
+
+    @Test(arguments: ["には", "てよ"])
+    func particleExpressionsRetainThePhrasePenalty(text: String) async throws {
+        let candidates = await service.lexicalCandidates(in: text)
+        let full = try #require(candidates.first { $0.range == NSRange(location: 0, length: text.utf16.count) })
+        #expect(full.isExpression)
+    }
+
+    @Test func inflectedHomographsUseTheSameEvidenceAndKeepAlternatives() async throws {
+        let result = try #require(await service.lookup("わかった", lemma: nil))
+        #expect(result.reading == "わかる")
+        #expect(result.alternatives.contains { $0.reading == "わかつ" })
+        let candidates = await service.lexicalCandidates(in: "わかった")
+        let full = try #require(candidates.first { $0.range == NSRange(location: 0, length: 4) })
+        #expect(full.result.reading == "わかる")
+        #expect(full.result.alternatives.contains { $0.reading == "わかつ" })
+    }
+
+    @Test(arguments: [("くれた", "くれる"), ("暮れた", "暮れる"), ("くれる", "くれる"), ("暮れる", "暮れる")])
+    func preferredKanaSpellingRanksKanaInputWithoutOverridingKanji(pair: (String, String)) async throws {
+        let result = try #require(await service.lookup(pair.0, lemma: nil))
+        #expect(result.word == pair.1)
+        let candidates = await service.lexicalCandidates(in: pair.0)
+        let full = try #require(candidates.first { $0.range == NSRange(location: 0, length: pair.0.utf16.count) })
+        #expect(full.result.word == pair.1)
+        if pair.0.hasPrefix("く") {
+            #expect(result.alternatives.contains { $0.word == "暮れる" })
+        }
+    }
+
     @Test func everySenseAndHomographRemainsAvailable() async throws {
         let book = try #require(await service.lookup("本", lemma: nil))
         #expect(book.glosses.count > 5)

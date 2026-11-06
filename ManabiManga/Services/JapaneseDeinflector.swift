@@ -7,6 +7,7 @@ enum JapaneseDeinflector {
     struct Form {
         let term: String
         let partsOfSpeech: Set<String>
+        let usesIrregularParadigm: Bool
     }
 
     private struct Rule {
@@ -14,6 +15,7 @@ enum JapaneseDeinflector {
         let replacement: String
         let input: Set<String>?
         let output: Set<String>
+        let isIrregular: Bool
     }
 
     private static let ichidan: Set<String> = ["v1", "v1-s"]
@@ -23,29 +25,29 @@ enum JapaneseDeinflector {
 
     private static let rules: [Rule] = {
         var result: [Rule] = []
-        func add(_ suffix: String, _ replacement: String, _ output: Set<String>, input: Set<String>? = nil) {
-            result.append(Rule(suffix: suffix, replacement: replacement, input: input, output: output))
+        func add(_ suffix: String, _ replacement: String, _ output: Set<String>, input: Set<String>? = nil, irregular: Bool = false) {
+            result.append(Rule(suffix: suffix, replacement: replacement, input: input, output: output, isIrregular: irregular))
         }
         // Irregular forms precede generic suffixes to keep candidates predictable.
         for suffix in ["した", "して", "します", "しました", "しません", "しませんでした", "しない", "しなかった", "すれば", "しよう", "しろ", "せよ"] {
-            add(suffix, "する", suru)
+            add(suffix, "する", suru, irregular: true)
         }
         for suffix in ["される", "させる", "できる"] { add(suffix, "する", suru, input: ichidan) }
         for suffix in ["来た", "来て", "来ます", "来ました", "来ません", "来ませんでした", "来ない", "来なかった", "来れば", "来よう", "来い"] {
-            add(suffix, "来る", kuru)
+            add(suffix, "来る", kuru, irregular: true)
         }
         for suffix in ["きた", "きて", "きます", "きました", "きません", "きませんでした", "こない", "こなかった", "くれば", "こよう", "こい"] {
-            add(suffix, "くる", kuru)
+            add(suffix, "くる", kuru, irregular: true)
         }
         add("こられる", "くる", kuru, input: ichidan)
         add("来られる", "来る", kuru, input: ichidan)
         add("こさせる", "くる", kuru, input: ichidan)
         add("来させる", "来る", kuru, input: ichidan)
         // 行く has a special te/past stem.
-        add("行った", "行く", ["v5k-s"])
-        add("行って", "行く", ["v5k-s"])
-        add("いった", "いく", ["v5k-s"])
-        add("いって", "いく", ["v5k-s"])
+        add("行った", "行く", ["v5k-s"], irregular: true)
+        add("行って", "行く", ["v5k-s"], irregular: true)
+        add("いった", "いく", ["v5k-s"], irregular: true)
+        add("いって", "いく", ["v5k-s"], irregular: true)
         // 問う/請う retain う in their te/past forms.
         add("うた", "う", ["v5u-s"])
         add("うて", "う", ["v5u-s"])
@@ -102,7 +104,7 @@ enum JapaneseDeinflector {
 
     static func forms(for word: String) -> [Form] {
         guard word.count >= 2, word.count <= 24 else { return [] }
-        var queue: [(term: String, types: Set<String>?, depth: Int)] = [(word, nil, 0)]
+        var queue: [(term: String, types: Set<String>?, depth: Int, irregular: Bool)] = [(word, nil, 0, false)]
         var results: [Form] = []
         var seen = Set<String>()
         var cursor = 0
@@ -121,8 +123,9 @@ enum JapaneseDeinflector {
                 guard term != word, !term.isEmpty else { continue }
                 let identity = term + ":" + rule.output.sorted().joined(separator: ",")
                 guard seen.insert(identity).inserted else { continue }
-                results.append(Form(term: term, partsOfSpeech: rule.output))
-                queue.append((term, rule.output, current.depth + 1))
+                let irregular = current.irregular || rule.isIrregular
+                results.append(Form(term: term, partsOfSpeech: rule.output, usesIrregularParadigm: irregular))
+                queue.append((term, rule.output, current.depth + 1, irregular))
                 if results.count >= 96 { break }
             }
         }

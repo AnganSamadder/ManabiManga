@@ -3,13 +3,13 @@
   "source_url": "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz",
   "source_sha256": "9f57d195b6a5ebf28e2beab1c179f437eae1cd16315f36a036bce1ab97388d5f",
   "source_date": "2026-11-05",
-  "built_at": "2026-11-06T00:30:05.756131+00:00",
+  "built_at": "2026-11-06T01:43:33.847448+00:00",
   "entry_count": 219024,
   "english_sense_count": 253944,
   "term_count": 499735,
   "license": "CC-BY-SA-4.0",
   "license_url": "https://www.edrdg.org/edrdg/licence.html",
   "copyright": "James William Breen and the Electronic Dictionary Research and Development Group",
-  "transformation": "Indexed all spellings/readings and all English senses; preserved reading and sense restrictions and POS inheritance.",
-  "database_sha256": "065ee2a776318079d8c193b2636ae2d7d6289eddebfcdbad370ec8337de6387a"
+  "transformation": "Indexed all spellings/readings and all English senses; preserved reading and sense restrictions, POS inheritance, and raw form-specific priority tags.",
+  "database_sha256": "653df002fc9f0dc6d451c35e0ed70fdcabc798620735fac31d189515998702e8"
 }
