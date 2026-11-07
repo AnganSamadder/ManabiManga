@@ -8,6 +8,8 @@ enum JapaneseDeinflector {
         let term: String
         let partsOfSpeech: Set<String>
         let usesIrregularParadigm: Bool
+        let steps: Int
+        let notes: [String]
     }
 
     private struct Rule {
@@ -27,6 +29,14 @@ enum JapaneseDeinflector {
         var result: [Rule] = []
         func add(_ suffix: String, _ replacement: String, _ output: Set<String>, input: Set<String>? = nil, irregular: Bool = false) {
             result.append(Rule(suffix: suffix, replacement: replacement, input: input, output: output, isIrregular: irregular))
+        }
+        // Spoken contractions retain a te-form intermediate and still require
+        // a dictionary verb of the matching class at the end of the search.
+        add("ちゃ", "て", ["te-form"])
+        add("じゃ", "で", ["te-form"])
+        for ending in ["う", "った", "って", "わない", "わなかった", "います", "いました"] {
+            add("ちゃ" + ending, "て", ["te-form"])
+            add("じゃ" + ending, "で", ["te-form"])
         }
         // Irregular forms precede generic suffixes to keep candidates predictable.
         for suffix in ["した", "して", "したら", "せず", "します", "しました", "しません", "しませんでした", "しない", "しなかった", "すれば", "しよう", "しろ", "せよ"] {
@@ -112,7 +122,7 @@ enum JapaneseDeinflector {
 
     static func forms(for word: String) -> [Form] {
         guard word.count >= 2, word.count <= 24 else { return [] }
-        var queue: [(term: String, types: Set<String>?, depth: Int, irregular: Bool)] = [(word, nil, 0, false)]
+        var queue: [(term: String, types: Set<String>?, depth: Int, irregular: Bool, notes: [String])] = [(word, nil, 0, false, [])]
         var results: [Form] = []
         var seen = Set<String>()
         var cursor = 0
@@ -132,8 +142,15 @@ enum JapaneseDeinflector {
                 let identity = term + ":" + rule.output.sorted().joined(separator: ",")
                 guard seen.insert(identity).inserted else { continue }
                 let irregular = current.irregular || rule.isIrregular
-                results.append(Form(term: term, partsOfSpeech: rule.output, usesIrregularParadigm: irregular))
-                queue.append((term, rule.output, current.depth + 1, irregular))
+                var notes = current.notes
+                if rule.output.contains("te-form") {
+                    notes.append(rule.suffix == "ちゃ" ? "〜ちゃ is a spoken contraction of 〜ては" :
+                                 rule.suffix == "じゃ" ? "〜じゃ is a spoken contraction of 〜では" :
+                                 "Spoken contraction of 〜てしまう / 〜でしまう")
+                }
+                results.append(Form(term: term, partsOfSpeech: rule.output, usesIrregularParadigm: irregular,
+                                    steps: current.depth + 1, notes: notes))
+                queue.append((term, rule.output, current.depth + 1, irregular, notes))
                 if results.count >= 96 { break }
             }
         }

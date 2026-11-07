@@ -77,7 +77,42 @@ private struct SemanticCheck {
                     let actualRanges = word.sourceRanges.flatMap { Array($0.location..<NSMaxRange($0)) }
                     let expectedRanges = ranges.flatMap { Array($0.location..<NSMaxRange($0)) }
                     if actualRanges != expectedRanges { issues.append("Wrong source ranges at \(range.location)") }
-                    if TokenizerServiceImpl.normalizedSelection(word.selection.string ?? "") != golden.surface { issues.append("Wrong highlight text at \(range.location)") }
+                    // A wrapped word can be drawn left-column-first in the PDF.
+                    // Its lexical surface follows reading order, while PDFKit's
+                    // selection string follows extraction order. Check both and
+                    // require the exact positions, including repeated characters.
+                    let actualReadingOrder = word.sourceRanges.compactMap { sourceRange -> String? in
+                        guard let r = Range(sourceRange, in: text) else { return nil }
+                        return String(text[r])
+                    }.joined()
+                    if normalized(actualReadingOrder) != normalized(word.surface) {
+                        issues.append("Source ranges do not reconstruct surface at \(range.location)")
+                    }
+                    if word.selection.pages.count != 1 || word.selection.pages.first !== page {
+                        issues.append("Wrong highlight page at \(range.location)")
+                    }
+                    var selectedPositions = Set<Int>()
+                    for selectionIndex in 0..<word.selection.numberOfTextRanges(on: page) {
+                        let selectedRange = word.selection.range(at: selectionIndex, on: page)
+                        guard selectedRange.location != NSNotFound, selectedRange.location >= 0,
+                              selectedRange.length > 0, selectedRange.location <= ns.length,
+                              selectedRange.length <= ns.length - selectedRange.location else {
+                            issues.append("Invalid highlight range at \(range.location)")
+                            continue
+                        }
+                        selectedPositions.formUnion(selectedRange.location..<NSMaxRange(selectedRange))
+                    }
+                    let whitespace = Set((0..<ns.length).filter { offset in
+                        UnicodeScalar(ns.character(at: offset)).map(CharacterSet.whitespacesAndNewlines.contains) == true
+                    })
+                    if selectedPositions.subtracting(whitespace) != Set(expectedRanges).subtracting(whitespace) {
+                        issues.append("Wrong highlight positions at \(range.location)")
+                    }
+                    let extractionOrder = ranges.sorted { $0.location < $1.location }
+                        .map { ns.substring(with: $0) }.joined()
+                    if normalized(word.selection.string ?? "") != normalized(extractionOrder) {
+                        issues.append("Wrong extraction-order highlight text at \(range.location)")
+                    }
                     let result: DictionaryResult?
                     if let resolved = word.dictionaryResult { result = resolved }
                     else { result = await dictionary.lookup(word.surface, lemma: word.lemma) }
@@ -101,5 +136,9 @@ private struct SemanticCheck {
         try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: output)
         print("Semantic goldens: \(wordCount) words, \(totalTaps) glyph taps, \(totalFailures) failures")
         if totalFailures > 0 { exit(1) }
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.components(separatedBy: .whitespacesAndNewlines).joined().precomposedStringWithCanonicalMapping
     }
 }

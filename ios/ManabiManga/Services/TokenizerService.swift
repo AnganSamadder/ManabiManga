@@ -59,6 +59,7 @@ final class TokenizerServiceImpl: TokenizerService {
     }
     private struct Run {
         let glyphs: [Glyph]
+        var lineBreaks: [Int] = []
         var text: String { glyphs.map(\.text).joined() }
     }
     private struct Segment {
@@ -126,7 +127,7 @@ final class TokenizerServiceImpl: TokenizerService {
         } else {
             let candidates = await dictionary.lexicalCandidates(in: text)
             guard Task.isCancelled == false else { return nil }
-            segments = segment(text, candidates: candidates)
+            segments = segment(text, candidates: candidates, lineBreaks: run.lineBreaks)
             // The page may have been evicted while dictionary work was suspended.
             if pages[key]?.rotation == index.rotation, pages[key]?.cropBox == index.cropBox {
                 pages[key]?.segments[hit.0] = segments
@@ -278,7 +279,53 @@ final class TokenizerServiceImpl: TokenizerService {
             }
             if line.isEmpty == false { runs.append(Run(glyphs: line)) }
         }
-        return IndexedPage(page: page, rotation: rotation, cropBox: cropBox, runs: runs, excludedBounds: excludedBounds)
+        return IndexedPage(page: page, rotation: rotation, cropBox: cropBox,
+                           runs: joinVerticalColumns(runs, separators: separators), excludedBounds: excludedBounds)
+    }
+
+    /// Adjacent vertical columns can wrap in the middle of a word. Geometry,
+    /// rather than extraction offsets, establishes their right-to-left order.
+    private func joinVerticalColumns(_ runs: [Run], separators: [CGRect]) -> [Run] {
+        func isVertical(_ run: Run) -> Bool {
+            guard let first = run.glyphs.first, let last = run.glyphs.last, run.glyphs.count >= 2 else { return false }
+            return first.layoutBounds.midY - last.layoutBounds.midY > first.size
+                && abs(first.layoutBounds.midX - last.layoutBounds.midX) < first.size * 0.4
+        }
+        var next: [Int: Int] = [:]
+        for i in runs.indices where isVertical(runs[i]) {
+            let a = runs[i].glyphs[0]
+            let eligible = runs.indices.filter { j in
+                guard i != j, isVertical(runs[j]) else { return false }
+                let b = runs[j].glyphs[0]
+                let scale = max(a.size, b.size)
+                let dx = a.layoutBounds.midX - b.layoutBounds.midX
+                guard dx >= scale * 0.85, dx <= scale * 2.1,
+                      abs(a.layoutBounds.maxY - b.layoutBounds.maxY) < scale * 0.8,
+                      min(a.fontSize, b.fontSize) / max(a.fontSize, b.fontSize) > 0.8 else { return false }
+                // A sentence terminator at the bottom closes this reading run.
+                let end = runs[i].glyphs.last!.layoutBounds
+                return !separators.contains { rect in
+                    abs(rect.midX - end.midX) < scale * 0.4
+                        && rect.midY < end.midY && end.midY - rect.midY < scale * 1.5
+                }
+            }
+            next[i] = eligible.min { runs[$0].glyphs[0].layoutBounds.midX > runs[$1].glyphs[0].layoutBounds.midX }
+        }
+        let destinations = Set(next.values)
+        let starts = runs.indices.filter { !destinations.contains($0) } + runs.indices.filter { destinations.contains($0) }
+        var visited = Set<Int>(), result: [Run] = []
+        for start in starts where !visited.contains(start) {
+            var glyphs: [Glyph] = [], breaks: [Int] = [], cursor: Int? = start
+            while let current = cursor, !visited.contains(current) {
+                if glyphs.count + runs[current].glyphs.count > 160 { break }
+                visited.insert(current)
+                if !glyphs.isEmpty { breaks.append(glyphs.reduce(0) { $0 + $1.text.utf16.count }) }
+                glyphs.append(contentsOf: runs[current].glyphs)
+                cursor = next[current]
+            }
+            if !glyphs.isEmpty { result.append(Run(glyphs: glyphs, lineBreaks: breaks)) }
+        }
+        return result
     }
 
     private func continuationScore(from a: Glyph, to b: Glyph, direction: Direction, separators: [CGRect]) -> CGFloat? {
@@ -310,17 +357,24 @@ final class TokenizerServiceImpl: TokenizerService {
         return step / scale + cross / scale * 3
     }
 
-    private func segment(_ text: String, candidates dictionaryCandidates: [LexicalCandidate]) -> [Segment] {
+    private func segment(_ text: String, candidates dictionaryCandidates: [LexicalCandidate], lineBreaks: [Int]) -> [Segment] {
         let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = text
         tokenizer.setLanguage(.japanese)
         var native: [NSRange] = []
-        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-            native.append(NSRange(range, in: text))
-            return true
+        let source = text as NSString
+        let cuts = [0] + lineBreaks + [source.length]
+        // Preserve each column's native word boundaries. Concatenating columns
+        // before native tokenization can manufacture new kana homographs.
+        for (start, end) in zip(cuts, cuts.dropFirst()) {
+            let column = source.substring(with: NSRange(location: start, length: end - start))
+            tokenizer.string = column
+            tokenizer.enumerateTokens(in: column.startIndex..<column.endIndex) { range, _ in
+                let local = NSRange(range, in: column)
+                native.append(NSRange(location: start + local.location, length: local.length))
+                return true
+            }
         }
         var candidates = dictionaryCandidates
-        let source = text as NSString
         // Honorifics belong to the following noun in a reading run. Require a
         // native prefix boundary and a dictionary noun with kanji evidence. A
         // kana reading such as はなみ needs at least two characters; do not strip
@@ -354,6 +408,9 @@ final class TokenizerServiceImpl: TokenizerService {
         func isVerb(_ candidate: LexicalCandidate) -> Bool {
             candidate.result.glosses.contains { $0.partOfSpeech.contains(where: { $0.contains("verb") }) }
         }
+        func isIAdjective(_ candidate: LexicalCandidate) -> Bool {
+            candidate.result.glosses.contains { $0.partOfSpeech.contains("い-adjective") }
+        }
         // Native tokenization can put a verb ending and final particle in one
         // token (てよー). A validated verb ending may split that token before
         // the particle; retain the exact source offsets on both sides.
@@ -383,6 +440,59 @@ final class TokenizerServiceImpl: TokenizerService {
                 let end = NSMaxRange(candidate.range)
                 guard end <= length, candidate.range.length > 0,
                       boundaries.contains(start), boundaries.contains(end) else { continue }
+                let visible = ns.substring(with: candidate.range)
+                let grammarExpression = ["かもしれない", "かも知れない", "かもしれません"].contains(visible)
+                let nativePrefix = native.first(where: { $0.location == start })
+                let beginsWithParticle = nativePrefix.map {
+                    particles.contains(ns.substring(with: $0)) || ["から", "かも"].contains(ns.substring(with: $0))
+                } ?? false
+                let crossedBreaks = lineBreaks.filter { $0 > start && $0 < end }
+                if !crossedBreaks.isEmpty {
+                    // A physical wrap needs stronger evidence than a shared
+                    // reading. Never invent チャンジャ from ちゃん + じゃ.
+                    guard !candidate.isScriptFallback else { continue }
+                    // Exact kana spelling alone cannot justify swallowing a
+                    // standalone particle: 他には / ないかな is not はないか.
+                    if beginsWithParticle && !grammarExpression { continue }
+                    if candidate.isInflected {
+                        // Ending-only joins offer little evidence: から + きました
+                        // can otherwise be reverse-conjugated into 辛い (spicy).
+                        // Require lexical stem characters on both sides of a wrap.
+                        let sharedPrefix = [candidate.result.word, candidate.result.reading].map { root in
+                            zip(visible, root).prefix(while: { $0 == $1 }).reduce(0) { $0 + String($1.0).utf16.count }
+                        }.max() ?? 0
+                        guard crossedBreaks.allSatisfy({ $0 - start < sharedPrefix }) else { continue }
+                    } else if candidate.result.word != visible { continue }
+                }
+                if candidate.isScriptFallback,
+                   let prefix = native.first(where: { $0.location == start }), NSMaxRange(prefix) < end,
+                   candidates.contains(where: { $0.range == prefix && !$0.isScriptFallback
+                       && ([$0.result] + $0.result.alternatives).contains(where: { $0.glosses.contains { $0.partOfSpeech.contains("interjection") } }) }),
+                   candidates.contains(where: { $0.range.location == NSMaxRange(prefix) && NSMaxRange($0.range) == end
+                       && !$0.isScriptFallback && !$0.isInflected && $0.range.length >= 2 }) {
+                    // あ + うち are independently valid native words. A script
+                    // conversion must not merge them into アウチ ("ouch").
+                    continue
+                }
+                // Reverse conjugation and adjective reading matches must preserve
+                // an independently recognized particle plus following predicate.
+                // 今日 + は + いい must not become 廃位 (はいい).
+                if !grammarExpression,
+                   candidate.isInflected || (!candidate.isScriptFallback && candidate.result.word != visible),
+                   beginsWithParticle, let prefix = nativePrefix,
+                   candidates.contains(where: { $0.range.location == NSMaxRange(prefix)
+                       && NSMaxRange($0.range) == end && !$0.isScriptFallback
+                       && (candidate.isInflected ? isVerb($0) : isIAdjective($0)) }) { continue }
+                // Reading-only nouns must not consume a final native particle
+                // after a known word: ない + か is not 内科 (ないか).
+                // This does not strip verb endings or exact native spellings.
+                if !candidate.isInflected, !candidate.isScriptFallback,
+                   candidate.result.word != visible,
+                   let suffix = native.first(where: { NSMaxRange($0) == end && $0.location > start }),
+                   particles.contains(ns.substring(with: suffix)),
+                   candidates.contains(where: { $0.range.location == start
+                       && NSMaxRange($0.range) == suffix.location && $0.range.length >= 2
+                       && !$0.isScriptFallback && isIAdjective($0) }) { continue }
                 if candidate.isInflected {
                     let absorbsParticle = candidates.contains { shorter in
                         let shorterEnd = NSMaxRange(shorter.range)
@@ -395,7 +505,9 @@ final class TokenizerServiceImpl: TokenizerService {
                 let particleCrossings = crossed.filter {
                     NSMaxRange($0) < end && particles.contains(ns.substring(with: $0))
                 }.count
-                let visible = ns.substring(with: candidate.range)
+                // In a longer sentence 今日 + は is a date and topic marker.
+                // The standalone greeting remains available for 今日は alone.
+                if visible == "今日は", text != visible, candidate.result.reading == "こんにちは" { continue }
                 let hasVerbInterpretation = candidates.contains { $0.range == candidate.range && $0.isInflected }
                 let kanaReadingHomograph = candidate.isInflected == false && candidate.result.word != visible
                     && visible.unicodeScalars.allSatisfy { (0x3040...0x30FF).contains($0.value) }
@@ -404,10 +516,10 @@ final class TokenizerServiceImpl: TokenizerService {
                     $0.partOfSpeech.contains("aux-v") || $0.partOfSpeech.contains("auxiliary verb")
                 }
                 let cost = 2.5 + Double(crossed.count) * 0.65
-                    + Double(particleCrossings) * 3
+                    + (grammarExpression ? 0 : Double(particleCrossings) * 3)
                     + (candidate.isInflected ? 0.25 : 0)
                     + (kanaReadingHomograph ? 0.75 : 0)
-                    + (candidate.isExpression ? 5 : 0)
+                    + (candidate.isExpression && !grammarExpression ? 5 : 0)
                     + (isAuxiliary ? 1.0 : 0)
                     - min(Double(candidate.priority), 100) * 0.008
                 var resolved = candidate.result
@@ -419,6 +531,31 @@ final class TokenizerServiceImpl: TokenizerService {
                     var alternative = entry
                     alternative.alternatives = []
                     return alternative
+                }
+                // A native grammar boundary is evidence for a particle or
+                // determiner, not an unrelated noun sharing its kana reading.
+                let preferredPOS: String?
+                if native.contains(candidate.range), particles.contains(visible) || ["から", "かも", "ぞ", "ぜ"].contains(visible) {
+                    preferredPOS = "particle"
+                } else if ["この", "その", "あの", "どの"].contains(visible), end < length {
+                    preferredPOS = "adj-pn"
+                } else if ["これ", "それ", "あれ", "どれ", "ここ", "そこ", "あそこ", "どこ"].contains(visible), native.contains(candidate.range) {
+                    preferredPOS = "pn"
+                } else if ["あ", "はい", "うん", "ううん", "いいえ", "ええ"].contains(visible), native.contains(candidate.range) {
+                    preferredPOS = "interjection"
+                } else if ["きのう", "きょう", "あした"].contains(visible), native.contains(candidate.range) {
+                    preferredPOS = "adverb"
+                } else if visible == "人", native.contains(candidate.range) {
+                    preferredPOS = "noun"
+                } else { preferredPOS = nil }
+                if let preferredPOS, let preferred = ([resolved] + resolved.alternatives).first(where: { entry in
+                    entry.glosses.contains { $0.partOfSpeech.contains(preferredPOS) }
+                }), preferred.entryID != resolved.entryID {
+                    let alternatives = [resolved] + resolved.alternatives.filter { $0.entryID != preferred.entryID }
+                    resolved = preferred
+                    resolved.alternatives = alternatives.map { entry in
+                        var result = entry; result.alternatives = []; return result
+                    }
                 }
                 edges.append((Segment(range: candidate.range, result: resolved), max(0.5, cost)))
             }
@@ -447,8 +584,13 @@ final class TokenizerServiceImpl: TokenizerService {
             guard let part = page.selection(for: range) else { return nil }
             if let existing = selection { existing.add(part) } else { selection = part }
         }
-        guard let selection,
-              Self.normalizedSelection(selection.string ?? "") == Self.normalizedSelection(surface) else { return nil }
+        // PDFKit sorts combined selections in extraction order. Wrapped manga
+        // columns may have the opposite order; sourceRanges preserve reading order.
+        guard let selection, let source = page.string as NSString?,
+              Self.normalizedSelection(ranges.map { source.substring(with: $0) }.joined()) == Self.normalizedSelection(surface),
+              Self.normalizedSelection(selection.string ?? "") == Self.normalizedSelection(
+                ranges.sorted { $0.location < $1.location }.map { source.substring(with: $0) }.joined()
+              ) else { return nil }
         return TokenizedWord(surface: surface, lemma: result?.word, bounds: selection.bounds(for: page),
                              selection: selection, dictionaryResult: result, sourceRanges: ranges)
     }
