@@ -30,7 +30,7 @@ struct DefinitionPopoverContainer: View {
                                 .font(.system(size: fontSize.baseFontSize))
                                 .foregroundStyle(.secondary)
                         }
-                        if result.alternatives.isEmpty, !result.reading.isEmpty && result.reading != result.word {
+                        if !result.reading.isEmpty && result.reading != (surface ?? result.word) {
                             Text(result.reading)
                                 .font(.system(size: fontSize.baseFontSize))
                                 .foregroundStyle(.secondary)
