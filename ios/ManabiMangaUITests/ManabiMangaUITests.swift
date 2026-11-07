@@ -92,6 +92,7 @@ final class ManabiMangaUITests: XCTestCase {
         let firstTapStarted = Date()
         tap(in: app, at: page.point(japanese.midX, japanese.midY))
         assertDefinition(in: app, surface: "日本語", meaning: "Japanese (language)", timeout: 20)
+        assertReadingAbovePossibleMeanings("にほんご", in: app)
         print("READER_UI_FIRST_LOOKUP_ELAPSED_SECONDS", Date().timeIntervalSince(firstTapStarted))
         assertHighlight(in: app, region: page.rect(japanese), present: true)
         // Each glyph must be highlighted, rather than only the tapped character.
@@ -101,6 +102,7 @@ final class ManabiMangaUITests: XCTestCase {
 
         tap(in: app, at: page.point(translator.midX, translator.midY))
         assertDefinition(in: app, surface: "翻訳家", meaning: "translator")
+        XCTAssertTrue(app.staticTexts["ほんやくか"].exists)
         assertHighlight(in: app, region: page.rect(translator), present: true)
         assertHighlight(in: app, region: page.rect(japanese), present: false)
 
@@ -112,6 +114,7 @@ final class ManabiMangaUITests: XCTestCase {
         tap(in: app, at: page.point(ambiguous.midX, ambiguous.midY))
         assertDefinition(in: app, surface: "かいて", meaning: "to write")
         XCTAssertTrue(app.staticTexts["Possible meanings"].waitForExistence(timeout: 5))
+        assertReadingAbovePossibleMeanings("かく", in: app)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Dictionary form:")).firstMatch.exists)
         assertVisibleDictionaryHeadword("書く", in: app)
         assertVisibleDictionaryHeadword("描く", in: app)
@@ -225,6 +228,17 @@ final class ManabiMangaUITests: XCTestCase {
     private func assertDefinitionDismissed(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["Close definition"])
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, file: file, line: line)
+    }
+
+    @MainActor
+    private func assertReadingAbovePossibleMeanings(_ reading: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let possibleMeanings = app.staticTexts["Possible meanings"]
+        XCTAssertTrue(possibleMeanings.waitForExistence(timeout: 5), file: file, line: line)
+        let readings = app.staticTexts.matching(NSPredicate(format: "label == %@", reading))
+        XCTAssertTrue(readings.allElementsBoundByIndex.contains { label in
+            label.isHittable && label.frame.maxY <= possibleMeanings.frame.minY
+                && label.frame.minY >= app.buttons["Close definition"].frame.minY
+        }, "Expected hiragana \(reading) in the header above Possible meanings, even when it also appears in the scrollable entries", file: file, line: line)
     }
 
     @MainActor
