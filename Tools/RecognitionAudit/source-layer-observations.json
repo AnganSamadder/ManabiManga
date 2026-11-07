@@ -1,0 +1,61 @@
+{
+  "scope": "Source-layer defects observed during the Yotsuba audit. A correct mapping to embedded text does not establish recognition accuracy.",
+  "issues": [
+    {
+      "volume": 1,
+      "pdfPage": 42,
+      "sourceUTF16Offsets": [
+        50,
+        56,
+        66,
+        76,
+        90,
+        98,
+        112
+      ],
+      "issue": "Embedded dialogue has no matching visible dialogue at its source geometry.",
+      "evidence": "Rendered full page shows artwork at the tiny embedded columns near PDF x117–178, y538–612. These ranges produce unrelated selections, including それは and ができます.",
+      "handling": "Keep separate from correctly recognized visible words. Source repair or a visual OCR check is needed."
+    },
+    {
+      "volume": 1,
+      "pdfPage": 54,
+      "sourceUTF16Offsets": [
+        60,
+        62,
+        64,
+        66,
+        68,
+        70
+      ],
+      "printed": "もっともっと",
+      "embedded": "もっともつと",
+      "issue": "Small っ becomes full-size つ in embedded text.",
+      "handling": "Allow an explicit text correction; do not silently rewrite all large kana."
+    },
+    {
+      "volume": 1,
+      "pdfPage": 64,
+      "sourceUTF16Offsets": [
+        118,
+        120,
+        122,
+        124
+      ],
+      "printed": "いっしょ",
+      "embedded": "いっしよ",
+      "issue": "Small ょ becomes full-size よ in embedded text.",
+      "handling": "Allow an explicit text correction; record original and corrected values separately."
+    },
+    {
+      "volume": 4,
+      "pdfPage": 95,
+      "sourceUTF16Offsets": [
+        4
+      ],
+      "issue": "PDFKit returns zero-width source geometry.",
+      "evidence": "The complete baseline scan counts 103 Japanese source characters on this page and resolves 102; it reports one invalid source range and exits 1.",
+      "handling": "Retain this failure in the denominator. There is no trustworthy glyph-center tap for this source range."
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+# Changes that would help a Japanese learner
+
+The page 42 failure mixes three problems: a word wraps into another vertical column, casual grammar changes its ending, and the dictionary offers several words with the same pronunciation. A successful lookup should help the reader understand that sentence.
+
+1. Extend the new contraction notes into sentence-level explanations. For `ついていっちゃ`, show `ついていく` and the expansion `ついていっては`. With `ダメ`, the sentence means “don't follow.” The fix now identifies spoken `ちゃ` and `じゃ` forms. A next step would explain how the selected form works with the surrounding sentence, including `てる`, negatives, and the copula. Keep longer explanations optional.
+2. Add an easy correction path. Let the reader expand or shrink the selection, edit the recognized text, and retry. Retain the original text and keep a corrected value separate. Volume 1 page 54 prints `もっともっと` where the embedded layer contains `もっともつと`; page 64 prints `いっしょ` where extraction gives `いっしよ`. Dictionary ranking cannot repair those source errors reliably.
+3. Support a small editable character glossary per book. The baseline repeatedly interprets Yotsuba's name as a four-leaf plant, `ふーか` as a hookah, and splits `風香` into unrelated entries. A name hint should stay distinct from a dictionary definition. Let the reader confirm the reading instead of inventing one.
+4. Keep the useful meaning near the top of the card. Show the reading, dictionary form, and a brief grammar label, then let the reader expand other meanings. The rendered examples include `これ` meaning “this,” `うん` and `はい` as replies, and `今日` meaning “today.” The baseline instead led with “become stiff,” “luck,” “lung,” and the greeting “hello.” A dictionary match alone is not evidence of the right meaning.
+5. Save vocabulary with its sentence and page. A saved entry should retain the surface form, base form, reading, chosen meaning, and a link back to the manga. Short review sessions can then ask the learner to read the original line. `VocabEntry` and `HistoryEntry` already exist in the data model, but the current reader has no save or review action.
+
+Optional word and sentence audio would help after the reading is known. Names and incomplete OCR need an honest unknown state. For this app, I would prioritize correction and grammar explanations before adding more lookup output.
+
+These recommendations come from the source code and rendered pages in volumes 1–3, including the reported volume 1 pages 42 and 52. The automated corpus scan checks all available text-layer taps. It does not independently verify every Japanese word or sentence.

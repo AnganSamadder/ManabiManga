@@ -41,6 +41,12 @@ struct DefinitionPopoverContainer: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityIdentifier("definition.possible-meanings")
                         }
+                        ForEach(result.grammarNotes, id: \.self) { note in
+                            Text(note)
+                                .font(.system(size: fontSize.baseFontSize * 0.85))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 8)
                     Button(action: onDismiss) {

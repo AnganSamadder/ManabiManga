@@ -18,6 +18,7 @@ struct DictionaryResult: Sendable {
     var alternatives: [DictionaryResult] = []
     var status: DictionaryStatus = .found
     var entryID: Int? = nil
+    var grammarNotes: [String] = []
 }
 
 struct Gloss: Sendable {
@@ -39,6 +40,7 @@ struct LexicalCandidate: Sendable {
     let priority: Int
     let isInflected: Bool
     let isExpression: Bool
+    var isScriptFallback = false
 }
 
 /// The SQLite connection, prepared statement and caches are owned by this actor.
@@ -122,7 +124,8 @@ actor DictionaryServiceImpl: DictionaryService {
                         let loanword = resolveHiraganaLoanword(normalized)
                         if let result = combine(loanword), let first = loanword.first {
                             candidates.append(LexicalCandidate(range: range, result: result,
-                                priority: first.priority, isInflected: false, isExpression: first.isExpression))
+                                priority: first.priority, isInflected: false, isExpression: first.isExpression,
+                                isScriptFallback: true))
                         }
                     }
                 }
@@ -195,11 +198,16 @@ actor DictionaryServiceImpl: DictionaryService {
         for form in forms ?? JapaneseDeinflector.forms(for: term) {
             matches.append(contentsOf: resolveLexeme(form.term, requiredPOS: form.partsOfSpeech).map {
                 var match = $0
+                match.inflectionSteps = form.steps
+                match.result.grammarNotes = form.notes
                 match.usesIrregularParadigm = form.usesIrregularParadigm
                 return match
             })
         }
-        return matches.sorted(by: Self.ranksBefore)
+        return matches.sorted {
+            if $0.inflectionSteps != $1.inflectionSteps { return $0.inflectionSteps < $1.inflectionSteps }
+            return Self.ranksBefore($0, $1)
+        }
     }
 
     /// Remove at most two added long-vowel marks, and only after the full surface
@@ -286,7 +294,8 @@ actor DictionaryServiceImpl: DictionaryService {
 }
 
 private struct ResolvedMatch {
-    let result: DictionaryResult
+    var inflectionSteps = 0
+    var result: DictionaryResult
     let priority: Int
     let isExpression: Bool
     let isPrimarySpelling: Bool
@@ -378,7 +387,12 @@ private struct DictionaryEntry: Decodable {
                     isPrimarySpelling: spelling == nil || spelling?.text == spellings.first?.text,
                     readingPriority: reading.priority,
                     isGeneralVocabulary: priorityTags.contains("ichi1"),
-                    isPreferredKanaForm: prefersKana,
+                    // Ranking may use a normally-kana sense even when another
+                    // sense keeps the kanji headword. Requiring every sense
+                    // unfairly demotes broad verbs such as 成る below 生る.
+                    isPreferredKanaForm: !isSpelling && eligible.contains {
+                        $0.element.labels.contains("word usually written using kana alone")
+                    },
                     prioritySourceCount: prioritySources.count))
             }
         }
