@@ -1,9 +1,19 @@
 .DS_Store
+.build/
 DerivedData/
 build/
+*.xcresult
 *.xcuserstate
 xcuserdata/
 __pycache__/
 *.pyc
 .build-dictionary/
-*.xcresult
+
+# Local editor and assistant settings.
+.vscode/
+.kiro/
+
+# Local credentials and environment overrides.
+.env
+.env.*
+!.env.example
