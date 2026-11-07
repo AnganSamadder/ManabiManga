@@ -1,752 +1,470 @@
-//
-//  TokenizerService.swift
-//  ManabiManga
-//
-//  Japanese text tokenization service for word boundary detection
-//
-
 import Foundation
 import PDFKit
 import NaturalLanguage
-import Vision
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
-// MARK: - Protocol
-
+@MainActor
 protocol TokenizerService {
     func tokenizeWord(at point: CGPoint, on page: PDFPage) async -> TokenizedWord?
     func refineSelection(_ selection: PDFSelection) async -> TokenizedWord?
 }
 
-// MARK: - Models
-
 struct TokenizedWord {
-    let surface: String        // Original form
-    let lemma: String?         // Dictionary form (base form)
+    let surface: String
+    let lemma: String?
     let bounds: CGRect
     let selection: PDFSelection
-}
+    let dictionaryResult: DictionaryResult?
+    /// Exact UTF-16 source ranges on the selected PDF page, including disjoint OCR glyphs.
+    let sourceRanges: [NSRange]
 
-// MARK: - Errors
-
-enum TokenizerError: LocalizedError {
-    case noTextAtPoint
-    case invalidSelection
-    case tokenizationFailed
-    
-    var errorDescription: String? {
-        switch self {
-        case .noTextAtPoint:
-            return "No text found at the tapped location"
-        case .invalidSelection:
-            return "Unable to select text"
-        case .tokenizationFailed:
-            return "Failed to tokenize text"
-        }
+    init(surface: String, lemma: String?, bounds: CGRect, selection: PDFSelection,
+         dictionaryResult: DictionaryResult? = nil, sourceRanges: [NSRange] = []) {
+        self.surface = surface
+        self.lemma = lemma
+        self.bounds = bounds
+        self.selection = selection
+        self.dictionaryResult = dictionaryResult
+        self.sourceRanges = sourceRanges
     }
 }
 
-// MARK: - Text Block Model
+/// PDFKit objects and their geometry stay on the UI actor. Dictionary work is actor-owned.
+@MainActor
+final class TokenizerServiceImpl: TokenizerService {
+    private struct Glyph {
+        let text: String
+        let range: NSRange
+        let bounds: CGRect
+        let layoutBounds: CGRect
+        let fontSize: CGFloat
+        var size: CGFloat { max(bounds.width, bounds.height) }
+    }
+    private struct UnreadableGlyph {
+        let offset: Int
+        let fontSize: CGFloat?
+        let survivingExtent: CGFloat?
 
-struct TextBlock {
-    let text: String
-    let bounds: CGRect
-    let characters: [CharacterInfo]
-}
+        func blocks(fontSize reference: CGFloat) -> Bool {
+            // Without font evidence, an unlocatable character may be body text.
+            guard let fontSize else { return true }
+            // A collapsed text matrix can underreport font size. Keep any surviving
+            // geometric extent so an invalid body glyph cannot masquerade as ruby.
+            return max(fontSize, survivingExtent ?? 0) >= reference * 0.65
+        }
+    }
+    private struct Run {
+        let glyphs: [Glyph]
+        var text: String { glyphs.map(\.text).joined() }
+    }
+    private struct Segment {
+        let range: NSRange
+        let result: DictionaryResult?
+    }
+    private struct IndexedPage {
+        let page: PDFPage // Retain the page so ObjectIdentifier cannot be reused while cached.
+        let rotation: Int
+        let cropBox: CGRect
+        let runs: [Run]
+        let excludedBounds: [CGRect]
+        var segments: [Int: [Segment]] = [:]
+    }
+    private enum Direction { case right, down, left, up }
 
-struct CharacterInfo {
-    let character: String
-    let bounds: CGRect
-}
+    private let dictionary: DictionaryService
+    private var pages: [ObjectIdentifier: IndexedPage] = [:]
+    private var recentPages: [ObjectIdentifier] = []
 
-// MARK: - Implementation
+    init(dictionary: DictionaryService = DictionaryServiceImpl.shared) {
+        self.dictionary = dictionary
+    }
 
-class TokenizerServiceImpl: TokenizerService {
-    
-    // Cache text blocks per page to avoid re-extraction
-    private var pageTextBlocksCache: [Int: [TextBlock]] = [:]
-    
-    // MARK: - Main Tokenization Method
-    
     func tokenizeWord(at point: CGPoint, on page: PDFPage) async -> TokenizedWord? {
-        print("🔍 TokenizerService: Tap at point: \(point)")
-        print("🔍 Page bounds: \(page.bounds(for: .mediaBox))")
-        
-        // First try: Extract embedded text from PDF (works for text-based PDFs)
-        if let result = await extractEmbeddedText(at: point, on: page) {
-            print("✅ Embedded text extraction succeeded: \(result.surface)")
-            return result
+        guard page.bounds(for: .cropBox).contains(point), Task.isCancelled == false else { return nil }
+        let key = ObjectIdentifier(page)
+        if pages[key]?.rotation != page.rotation || pages[key]?.cropBox != page.bounds(for: .cropBox) {
+            pages[key] = makeIndex(on: page)
         }
-        
-        print("⚠️ Embedded text extraction failed, trying Vision OCR")
-        
-        // Second try: Use Vision OCR for image-based PDFs
-        if let result = await extractTextUsingVision(at: point, on: page) {
-            print("✅ Vision OCR succeeded: \(result.surface)")
-            return result
+        recentPages.removeAll { $0 == key }
+        recentPages.append(key)
+        while recentPages.count > 6 {
+            pages.removeValue(forKey: recentPages.removeFirst())
         }
-        
-        print("⚠️ Vision OCR failed, trying simple fallback")
-        
-        // Last resort: Simple character selection
-        let fallbackResult = await fallbackToCharacterSelection(at: point, on: page)
-        if let result = fallbackResult {
-            print("✅ Fallback succeeded: \(result.surface)")
+        guard let index = pages[key] else { return nil }
+
+        // Prefer actual hits, then the nearest normalized center. Equal centers prefer smaller glyphs such as ruby.
+        var hits = index.runs.enumerated().flatMap { runIndex, run in
+            let isJapaneseRun = Self.containsJapanese(run.text)
+            return run.glyphs.enumerated().compactMap { glyphIndex, glyph -> (Int, Int, CGFloat, CGFloat, CGFloat)? in
+                guard isJapaneseRun else { return nil }
+                let distance = Self.distance(point, from: glyph.bounds)
+                let tolerance = min(2, glyph.size * 0.12)
+                guard distance <= tolerance else { return nil }
+                let centerDistance = hypot(point.x - glyph.bounds.midX, point.y - glyph.bounds.midY) / max(1, glyph.size)
+                return (runIndex, glyphIndex, distance, centerDistance, glyph.bounds.width * glyph.bounds.height)
+            }
+        }
+        for bounds in index.excludedBounds where bounds.contains(point) {
+            let centerDistance = hypot(point.x - bounds.midX, point.y - bounds.midY) / max(1, max(bounds.width, bounds.height))
+            hits.append((-1, -1, 0, centerDistance, bounds.width * bounds.height))
+        }
+        guard let hit = hits.min(by: {
+            if $0.2 != $1.2 { return $0.2 < $1.2 }
+            if $0.3 != $1.3 { return $0.3 < $1.3 }
+            return $0.4 < $1.4
+        }), hit.0 >= 0 else { return nil }
+        let run = index.runs[hit.0]
+        let text = run.text
+        let offset = run.glyphs.prefix(hit.1).reduce(0) { $0 + $1.text.utf16.count }
+        let segments: [Segment]
+        if let cached = index.segments[hit.0] {
+            segments = cached
         } else {
-            print("❌ All methods failed")
-        }
-        return fallbackResult
-    }
-    
-    // MARK: - Embedded Text Extraction
-    
-    private func extractEmbeddedText(at point: CGPoint, on page: PDFPage) async -> TokenizedWord? {
-        print("🔍 Extracting embedded text from PDF")
-        
-        // Get page index for caching
-        guard let document = page.document else {
-            print("❌ Cannot get document")
-            return nil
-        }
-        
-        let pageIndex = document.index(for: page)
-        
-        // Extract or get cached text blocks
-        let textBlocks: [TextBlock]
-        if let cached = pageTextBlocksCache[pageIndex] {
-            print("✅ Using cached text blocks")
-            textBlocks = cached
-        } else {
-            print("🔍 Extracting text blocks from page...")
-            textBlocks = extractTextBlocks(from: page)
-            pageTextBlocksCache[pageIndex] = textBlocks
-            
-            // Debug: Print all text blocks
-            print("\n📚 === TEXT BLOCKS ON PAGE ===")
-            for (index, block) in textBlocks.enumerated() {
-                print("Block \(index): '\(block.text)' at \(block.bounds)")
-                print("  Characters: \(block.characters.map { $0.character }.joined())")
-            }
-            print("=== END TEXT BLOCKS ===\n")
-        }
-        
-        guard !textBlocks.isEmpty else {
-            print("❌ No text blocks found on page")
-            return nil
-        }
-        
-        // Find the text block that contains the tap point
-        var matchingBlock: TextBlock?
-        for block in textBlocks {
-            if block.bounds.contains(point) {
-                matchingBlock = block
-                print("✅ Found matching block: '\(block.text)'")
-                break
+            let candidates = await dictionary.lexicalCandidates(in: text)
+            guard Task.isCancelled == false else { return nil }
+            segments = segment(text, candidates: candidates)
+            // The page may have been evicted while dictionary work was suspended.
+            if pages[key]?.rotation == index.rotation, pages[key]?.cropBox == index.cropBox {
+                pages[key]?.segments[hit.0] = segments
             }
         }
-        
-        // If no exact match, find closest block
-        if matchingBlock == nil {
-            var closestBlock: TextBlock?
-            var closestDistance: CGFloat = .infinity
-            
-            for block in textBlocks {
-                let distance = distanceFromPoint(point, toRect: block.bounds)
-                if distance < closestDistance {
-                    closestDistance = distance
-                    closestBlock = block
-                }
-            }
-            
-            // Only use closest block if it's reasonably close (within 100 points)
-            if let closest = closestBlock, closestDistance < 100 {
-                matchingBlock = closest
-                print("✅ Using closest block (distance: \(closestDistance)): '\(closest.text)'")
-            }
+        guard let segment = segments.first(where: { NSLocationInRange(offset, $0.range) }),
+              let stringRange = Range(segment.range, in: text) else { return nil }
+        let surface = String(text[stringRange])
+        guard Self.containsJapanese(surface) else { return nil }
+        var cursor = 0
+        var glyphs: [Glyph] = []
+        for glyph in run.glyphs {
+            if NSLocationInRange(cursor, segment.range) { glyphs.append(glyph) }
+            cursor += glyph.text.utf16.count
         }
-        
-        guard let block = matchingBlock else {
-            print("❌ No text block found near tap point")
-            return nil
-        }
-        
-        // Tokenize the block text
-        let tokens = tokenizeJapaneseText(block.text)
-        print("🔍 Tokenized block into \(tokens.count) words: \(tokens)")
-        
-        guard !tokens.isEmpty else {
-            print("❌ No tokens found in block")
-            return nil
-        }
-        
-        // Find which token is closest to the tap point
-        let selectedToken = findClosestToken(to: point, in: block, tokens: tokens)
-        print("✅ Selected token: '\(selectedToken)'")
-        
-        // Get lemma
-        let lemma = await getLemma(for: selectedToken)
-        print("🔍 Lemma: \(lemma ?? "nil")")
-        
-        // Create selection for the token
-        guard let selection = page.selection(for: block.bounds) else {
-            print("❌ Failed to create selection")
-            return nil
-        }
-        
-        return TokenizedWord(
-            surface: selectedToken,
-            lemma: lemma,
-            bounds: block.bounds,
-            selection: selection
-        )
+        return makeWord(surface: surface, glyphs: glyphs, on: page, result: segment.result)
     }
-    
-    // MARK: - Text Block Extraction
-    
-    private func extractTextBlocks(from page: PDFPage) -> [TextBlock] {
-        guard let pageText = page.string, !pageText.isEmpty else {
-            return []
-        }
-        
-        // Extract individual character positions using PDFSelection
-        var characters: [CharacterInfo] = []
-        
-        // Create a selection for the entire page
-        guard let fullSelection = page.selection(for: page.bounds(for: .mediaBox)) else {
-            return []
-        }
-        
-        // Get all selections (one per character/word)
-        let selections = fullSelection.selectionsByLine()
-        
-        for lineSelection in selections {
-            guard let lineText = lineSelection.string else { continue }
-            
-            // Process each character in the line
-            for char in lineText {
-                let charString = String(char)
-                
-                // Skip whitespace
-                if charString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    continue
-                }
-                
-                // Try to find this character's bounds
-                // This is approximate but works for most PDFs
-                let bounds = lineSelection.bounds(for: page)
-                if bounds.width > 0 && bounds.height > 0 {
-                    characters.append(CharacterInfo(character: charString, bounds: bounds))
-                }
-            }
-        }
-        
-        print("🔍 Extracted \(characters.count) characters from page")
-        
-        // Group characters into text blocks based on proximity
-        // For vertical text, characters in the same column should be grouped
-        let blocks = groupCharactersIntoBlocks(characters)
-        
-        print("🔍 Grouped into \(blocks.count) text blocks")
-        
-        return blocks
-    }
-    
-    private func groupCharactersIntoBlocks(_ characters: [CharacterInfo]) -> [TextBlock] {
-        guard !characters.isEmpty else { return [] }
-        
-        var blocks: [TextBlock] = []
-        var currentGroup: [CharacterInfo] = [characters[0]]
-        
-        for i in 1..<characters.count {
-            let prev = characters[i - 1]
-            let curr = characters[i]
-            
-            // Check if characters are close enough to be in the same block
-            // For vertical text: same X position (within threshold) and close Y
-            // For horizontal text: same Y position (within threshold) and close X
-            let isVerticallyAligned = abs(curr.bounds.midX - prev.bounds.midX) < 30
-            let isHorizontallyAligned = abs(curr.bounds.midY - prev.bounds.midY) < 30
-            
-            let verticalDistance = abs(curr.bounds.midY - prev.bounds.midY)
-            let horizontalDistance = abs(curr.bounds.midX - prev.bounds.midX)
-            
-            let shouldGroup = (isVerticallyAligned && verticalDistance < 50) ||
-                             (isHorizontallyAligned && horizontalDistance < 50)
-            
-            if shouldGroup {
-                currentGroup.append(curr)
-            } else {
-                // Create block from current group
-                if !currentGroup.isEmpty {
-                    blocks.append(createTextBlock(from: currentGroup))
-                }
-                currentGroup = [curr]
-            }
-        }
-        
-        // Add last group
-        if !currentGroup.isEmpty {
-            blocks.append(createTextBlock(from: currentGroup))
-        }
-        
-        return blocks
-    }
-    
-    private func createTextBlock(from characters: [CharacterInfo]) -> TextBlock {
-        let text = characters.map { $0.character }.joined()
-        
-        // Calculate bounding box for all characters
-        var minX = CGFloat.infinity
-        var minY = CGFloat.infinity
-        var maxX: CGFloat = 0
-        var maxY: CGFloat = 0
-        
-        for char in characters {
-            minX = min(minX, char.bounds.minX)
-            minY = min(minY, char.bounds.minY)
-            maxX = max(maxX, char.bounds.maxX)
-            maxY = max(maxY, char.bounds.maxY)
-        }
-        
-        let bounds = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-        
-        return TextBlock(text: text, bounds: bounds, characters: characters)
-    }
-    
-    private func distanceFromPoint(_ point: CGPoint, toRect rect: CGRect) -> CGFloat {
-        let closestX = max(rect.minX, min(point.x, rect.maxX))
-        let closestY = max(rect.minY, min(point.y, rect.maxY))
-        
-        let dx = point.x - closestX
-        let dy = point.y - closestY
-        
-        return sqrt(dx * dx + dy * dy)
-    }
-    
-    private func findClosestToken(to point: CGPoint, in block: TextBlock, tokens: [String]) -> String {
-        // If only one token, return it
-        if tokens.count == 1 {
-            print("  🔍 Only one token, returning: '\(tokens[0])'")
-            return tokens[0]
-        }
-        
-        print("  🔍 Finding closest token to tap point \(point) among \(tokens.count) tokens")
-        
-        // Map each token to its character range in the block
-        var tokenRanges: [(token: String, characters: [CharacterInfo])] = []
-        var currentIndex = 0
-        
-        for token in tokens {
-            let tokenLength = token.count
-            let endIndex = min(currentIndex + tokenLength, block.characters.count)
-            let tokenChars = Array(block.characters[currentIndex..<endIndex])
-            tokenRanges.append((token: token, characters: tokenChars))
-            currentIndex = endIndex
-            
-            print("    Token '\(token)': chars \(currentIndex - tokenLength) to \(endIndex - 1)")
-        }
-        
-        // Find which token's characters are closest to the tap point
-        var closestToken = tokens[0]
-        var closestDistance: CGFloat = .infinity
-        
-        for (token, characters) in tokenRanges {
-            guard !characters.isEmpty else { continue }
-            
-            // Calculate minimum distance from tap point to any character in this token
-            for char in characters {
-                let distance = distanceFromPoint(point, toRect: char.bounds)
-                if distance < closestDistance {
-                    closestDistance = distance
-                    closestToken = token
-                }
-            }
-        }
-        
-        print("  ✅ Closest token: '\(closestToken)' (distance: \(closestDistance))")
-        
-        return closestToken
-    }
-    
-    // MARK: - Vision OCR for Vertical Text
-    
-    private func extractTextUsingVision(at point: CGPoint, on page: PDFPage) async -> TokenizedWord? {
-        print("🔍 Starting Vision OCR extraction")
-        
-        // Convert PDF page to image
-        guard let pageImage = renderPageToImage(page: page) else {
-            print("❌ Failed to render page to image")
-            return nil
-        }
-        print("✅ Rendered page to image: \(pageImage.size)")
-        
-        // Define search area around tap point (larger for text bubbles)
-        let pageBounds = page.bounds(for: .mediaBox)
-        let searchRadius: CGFloat = 100.0
-        
-        // Convert PDF coordinates to image coordinates
-        let scale = pageImage.size.width / pageBounds.width
-        let imagePoint = CGPoint(
-            x: point.x * scale,
-            y: (pageBounds.height - point.y) * scale  // Flip Y coordinate
-        )
-        
-        print("🔍 Image point: \(imagePoint), scale: \(scale)")
-        
-        let searchRect = CGRect(
-            x: max(0, imagePoint.x - searchRadius),
-            y: max(0, imagePoint.y - searchRadius),
-            width: min(searchRadius * 2, pageImage.size.width),
-            height: min(searchRadius * 2, pageImage.size.height)
-        )
-        
-        print("🔍 Search rect: \(searchRect)")
-        
-        // Perform OCR using Vision
-        guard let cgImage = pageImage.cgImage else {
-            print("❌ Failed to get CGImage from UIImage")
-            return nil
-        }
-        
-        guard let croppedImage = cgImage.cropping(to: searchRect) else {
-            print("❌ Failed to crop image")
-            return nil
-        }
-        
-        print("✅ Cropped image for OCR")
-        
-        let recognizedText = await recognizeText(in: croppedImage)
-        print("🔍 Recognized text: '\(recognizedText)' (length: \(recognizedText.count))")
-        
-        guard !recognizedText.isEmpty else {
-            print("❌ No text recognized by Vision")
-            return nil
-        }
-        
-        // Tokenize the recognized text
-        let tokens = tokenizeJapaneseText(recognizedText)
-        print("🔍 Tokens found: \(tokens)")
-        
-        guard let firstToken = tokens.first else {
-            print("❌ No tokens after tokenization")
-            return nil
-        }
-        
-        print("✅ Using first token: '\(firstToken)'")
-        
-        // Get lemma
-        let lemma = await getLemma(for: firstToken)
-        print("🔍 Lemma: \(lemma ?? "nil")")
-        
-        // Create approximate selection
-        let approximateBounds = CGRect(
-            x: point.x - 20,
-            y: point.y - 20,
-            width: 40,
-            height: 40
-        )
-        
-        guard let selection = page.selection(for: approximateBounds) else {
-            print("❌ Failed to create selection")
-            return nil
-        }
-        
-        print("✅ Created tokenized word successfully")
-        
-        return TokenizedWord(
-            surface: firstToken,
-            lemma: lemma,
-            bounds: approximateBounds,
-            selection: selection
-        )
-    }
-    
-    private func renderPageToImage(page: PDFPage) -> UIImage? {
-        let pageBounds = page.bounds(for: .mediaBox)
-        let scale: CGFloat = 2.0  // Retina scale for better OCR
-        let imageSize = CGSize(
-            width: pageBounds.width * scale,
-            height: pageBounds.height * scale
-        )
-        
-        UIGraphicsBeginImageContextWithOptions(imageSize, false, scale)
-        guard let context = UIGraphicsGetCurrentContext() else {
-            UIGraphicsEndImageContext()
-            return nil
-        }
-        
-        // Fill with white background
-        context.setFillColor(UIColor.white.cgColor)
-        context.fill(CGRect(origin: .zero, size: imageSize))
-        
-        // Scale and render PDF
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: 0, y: pageBounds.height)
-        context.scaleBy(x: 1.0, y: -1.0)
-        
-        page.draw(with: .mediaBox, to: context)
-        
-        let image = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-        
-        return image
-    }
-    
-    private func recognizeText(in cgImage: CGImage) async -> String {
-        return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                if let error = error {
-                    print("❌ Vision request error: \(error.localizedDescription)")
-                    continuation.resume(returning: "")
-                    return
-                }
-                
-                guard let observations = request.results as? [VNRecognizedTextObservation] else {
-                    print("❌ No observations in Vision results")
-                    continuation.resume(returning: "")
-                    return
-                }
-                
-                print("🔍 Vision found \(observations.count) text observations")
-                
-                // Concatenate all recognized text
-                let recognizedStrings = observations.compactMap { observation in
-                    let candidate = observation.topCandidates(1).first?.string
-                    if let text = candidate {
-                        print("  📝 Recognized: '\(text)' (confidence: \(observation.confidence))")
-                    }
-                    return candidate
-                }
-                
-                let fullText = recognizedStrings.joined(separator: "")
-                print("🔍 Full recognized text: '\(fullText)'")
-                continuation.resume(returning: fullText)
-            }
-            
-            // Configure for Japanese text
-            request.recognitionLanguages = ["ja"]
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            
-            print("🔍 Performing Vision OCR with Japanese language")
-            
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-            
-            do {
-                try handler.perform([request])
-            } catch {
-                print("❌ Vision handler error: \(error.localizedDescription)")
-                continuation.resume(returning: "")
-            }
-        }
-    }
-    
-    private func tokenizeJapaneseText(_ text: String) -> [String] {
-        // Remove whitespace
-        let cleanedText = text.replacingOccurrences(of: "\\s+", with: "", options: .regularExpression)
-        guard !cleanedText.isEmpty else {
-            return []
-        }
-        
-        // Use NLTokenizer for Japanese word segmentation
-        let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = cleanedText
-        tokenizer.setLanguage(.japanese)
-        
-        var tokens: [String] = []
-        tokenizer.enumerateTokens(in: cleanedText.startIndex..<cleanedText.endIndex) { tokenRange, _ in
-            let token = String(cleanedText[tokenRange])
-            if !token.isEmpty && containsJapanese(token) {
-                tokens.append(token)
-            }
-            return true
-        }
-        
-        return tokens
-    }
-    
-    // MARK: - Selection Refinement
-    
+
     func refineSelection(_ selection: PDFSelection) async -> TokenizedWord? {
-        guard let selectedText = selection.string, !selectedText.isEmpty else {
-            return nil
+        guard let page = selection.pages.first, selection.pages.count == 1 else { return nil }
+        let bounds = selection.bounds(for: page)
+        return await tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page)
+    }
+
+    private func makeIndex(on page: PDFPage) -> IndexedPage {
+        let rotation = page.rotation
+        let cropBox = page.bounds(for: .cropBox)
+        // PDF selections use unrotated page coordinates. Only grouping uses the
+        // displayed orientation; hit tests and highlights retain source geometry.
+        let layoutTransform = CGAffineTransform(rotationAngle: -CGFloat(rotation) * .pi / 180)
+        guard let text = page.string else {
+            return IndexedPage(page: page, rotation: rotation, cropBox: cropBox, runs: [], excludedBounds: [])
         }
-        
-        // Clean up the text (remove whitespace)
-        let cleanedText = selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanedText.isEmpty else {
-            return nil
+        let attributedText = page.attributedString
+        var excludedBounds: [CGRect] = []
+        var glyphs: [Glyph] = []
+        var unreadableGlyphs: [UnreadableGlyph] = []
+        text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .byComposedCharacterSequences) { substring, range, _, _ in
+            guard let value = substring else { return }
+            if value == "\n" || value == "\r" { return }
+            let sourceRange = NSRange(range, in: text)
+            let isLexical = value.unicodeScalars.allSatisfy {
+                CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) || CharacterSet.nonBaseCharacters.contains($0)
+                    || $0.value == 0x3007 || $0.value == 0x30FC || $0.value == 0xFF70
+            }
+            var fontSize: CGFloat?
+            if let attributedText, sourceRange.location < attributedText.length {
+                #if canImport(UIKit)
+                if let font = attributedText.attribute(.font, at: sourceRange.location, effectiveRange: nil) as? UIFont { fontSize = font.pointSize }
+                #else
+                if let font = attributedText.attribute(.font, at: sourceRange.location, effectiveRange: nil) as? NSFont { fontSize = font.pointSize }
+                #endif
+            }
+            // Range selection and page.string share source offsets, unlike
+            // characterBounds(at:) in PDFs with inserted OCR newlines.
+            guard let selection = page.selection(for: sourceRange),
+                  Self.normalizedSelection(selection.string ?? "") == Self.normalizedSelection(value) else {
+                if isLexical { unreadableGlyphs.append(UnreadableGlyph(offset: sourceRange.location, fontSize: fontSize, survivingExtent: nil)) }
+                return
+            }
+            let bounds = selection.bounds(for: page)
+            guard bounds.isNull == false, bounds.isInfinite == false,
+                  bounds.width > 0, bounds.height > 0 else {
+                if isLexical {
+                    let extent = bounds.width.isFinite && bounds.height.isFinite ? max(bounds.width, bounds.height) : nil
+                    unreadableGlyphs.append(UnreadableGlyph(offset: sourceRange.location, fontSize: fontSize, survivingExtent: extent))
+                }
+                return
+            }
+            guard isLexical else {
+                // Keep punctuation/space geometry for both hit testing and line boundaries.
+                excludedBounds.append(bounds)
+                return
+            }
+            glyphs.append(Glyph(text: value, range: sourceRange, bounds: bounds, layoutBounds: bounds.applying(layoutTransform), fontSize: fontSize ?? max(bounds.width, bounds.height)))
         }
-        
-        // Check if selection spans multiple words using NLTokenizer
+
+        // Source extraction can interleave ruby with body text. Build reading lines
+        // spatially, retaining each glyph's independent source range.
+        let separators = excludedBounds.map { $0.applying(layoutTransform) }
+        // A rotated page may contain either upright or sideways source text.
+        // Keep each run in one directed axis rather than reversing midway.
+        let directions: [Direction] = [.right, .down, .left, .up]
+        var edges = directions.map { _ in Array<Int?>(repeating: nil, count: glyphs.count) }
+        for a in glyphs.indices {
+            var scores = directions.map { _ in CGFloat.infinity }
+            var nextUnreadableByFont: [CGFloat: Int] = [:]
+            for b in glyphs.indices where a != b {
+                // Missing lexical geometry is a source boundary, not permission
+                // to invent a word by joining the characters on either side.
+                let referenceFont = min(glyphs[a].fontSize, glyphs[b].fontSize)
+                let nextUnreadable: Int
+                if let cached = nextUnreadableByFont[referenceFont] { nextUnreadable = cached }
+                else {
+                    nextUnreadable = unreadableGlyphs.first {
+                        $0.offset >= NSMaxRange(glyphs[a].range) && $0.blocks(fontSize: referenceFont)
+                    }?.offset ?? Int.max
+                    nextUnreadableByFont[referenceFont] = nextUnreadable
+                }
+                if nextUnreadable < glyphs[b].range.location { continue }
+                for d in directions.indices {
+                    guard let score = continuationScore(from: glyphs[a], to: glyphs[b], direction: directions[d], separators: separators),
+                          score < scores[d] else { continue }
+                    scores[d] = score
+                    edges[d][a] = b
+                }
+            }
+        }
+        func chainLength(_ start: Int, _ successors: [Int?]) -> Int {
+            var cursor = start, count = 0
+            while count < 6, let next = successors[cursor] {
+                count += 1
+                cursor = next
+            }
+            return count
+        }
+        var successors = Array<Int?>(repeating: nil, count: glyphs.count)
+        var chosenDirections = Array<Int?>(repeating: nil, count: glyphs.count)
+        for i in glyphs.indices {
+            let available = directions.indices.filter { edges[$0][i] != nil }
+            let chosen = available.min { a, b in
+                let nextA = edges[a][i]!, nextB = edges[b][i]!
+                // Adjacent source glyphs provide stronger reading-direction evidence
+                // than the number of nearby rows or columns (e.g. a short horizontal list).
+                if glyphs[nextA].range.location != glyphs[nextB].range.location {
+                    return glyphs[nextA].range.location < glyphs[nextB].range.location
+                }
+                let lengthA = chainLength(i, edges[a]), lengthB = chainLength(i, edges[b])
+                if lengthA != lengthB { return lengthA > lengthB }
+                let scoreA = continuationScore(from: glyphs[i], to: glyphs[nextA], direction: directions[a], separators: []) ?? .infinity
+                let scoreB = continuationScore(from: glyphs[i], to: glyphs[nextB], direction: directions[b], separators: []) ?? .infinity
+                return scoreA < scoreB
+            }
+            chosenDirections[i] = chosen
+            successors[i] = chosen.flatMap { edges[$0][i] }
+        }
+        let destinations = Set(successors.compactMap { $0 })
+        let starts = glyphs.indices.filter { destinations.contains($0) == false } + glyphs.indices.filter { destinations.contains($0) }
+        var visited = Set<Int>()
+        var runs: [Run] = []
+        for start in starts where visited.contains(start) == false {
+            var line: [Glyph] = []
+            let lineEdges = chosenDirections[start].map { edges[$0] }
+            var cursor: Int? = start
+            while let current = cursor, visited.insert(current).inserted {
+                line.append(glyphs[current])
+                cursor = lineEdges?[current]
+                if line.count == 160 { runs.append(Run(glyphs: line)); line = [] }
+            }
+            if line.isEmpty == false { runs.append(Run(glyphs: line)) }
+        }
+        return IndexedPage(page: page, rotation: rotation, cropBox: cropBox, runs: runs, excludedBounds: excludedBounds)
+    }
+
+    private func continuationScore(from a: Glyph, to b: Glyph, direction: Direction, separators: [CGRect]) -> CGFloat? {
+        guard b.range.location > a.range.location else { return nil }
+        let scale = max(a.size, b.size)
+        guard scale > 0, min(a.fontSize, b.fontSize) / max(a.fontSize, b.fontSize) >= 0.65 else { return nil }
+        let aBounds = a.layoutBounds, bBounds = b.layoutBounds
+        let dx = bBounds.midX - aBounds.midX
+        let dy = aBounds.midY - bBounds.midY
+        let step: CGFloat, cross: CGFloat, gap: CGFloat
+        switch direction {
+        case .right: step = dx; cross = abs(dy); gap = bBounds.minX - aBounds.maxX
+        case .left: step = -dx; cross = abs(dy); gap = aBounds.minX - bBounds.maxX
+        case .down: step = dy; cross = abs(dx); gap = aBounds.minY - bBounds.maxY
+        case .up: step = -dy; cross = abs(dx); gap = bBounds.minY - aBounds.maxY
+        }
+        guard step > scale * 0.2, step <= scale * 1.9, cross <= scale * 0.35,
+              gap <= scale * 0.8 else { return nil }
+        for rect in separators {
+            let along: CGFloat, across: CGFloat
+            switch direction {
+            case .right: along = rect.midX - aBounds.midX; across = abs(rect.midY - aBounds.midY)
+            case .left: along = aBounds.midX - rect.midX; across = abs(rect.midY - aBounds.midY)
+            case .down: along = aBounds.midY - rect.midY; across = abs(rect.midX - aBounds.midX)
+            case .up: along = rect.midY - aBounds.midY; across = abs(rect.midX - aBounds.midX)
+            }
+            if along > 0, along < step, across < scale * 0.3 { return nil }
+        }
+        return step / scale + cross / scale * 3
+    }
+
+    private func segment(_ text: String, candidates dictionaryCandidates: [LexicalCandidate]) -> [Segment] {
         let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = cleanedText
+        tokenizer.string = text
         tokenizer.setLanguage(.japanese)
-        
-        var tokens: [(String, Range<String.Index>)] = []
-        tokenizer.enumerateTokens(in: cleanedText.startIndex..<cleanedText.endIndex) { tokenRange, _ in
-            let token = String(cleanedText[tokenRange])
-            // Filter out whitespace and punctuation-only tokens
-            if !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                tokens.append((token, tokenRange))
-            }
+        var native: [NSRange] = []
+        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+            native.append(NSRange(range, in: text))
             return true
         }
-        
-        // If we have multiple tokens, use the first meaningful one
-        let finalToken: String
-        if tokens.count > 1 {
-            // Multiple words detected - use the first token
-            finalToken = tokens[0].0
-        } else if tokens.count == 1 {
-            // Single word - use it
-            finalToken = tokens[0].0
-        } else {
-            // No tokens found - use original text
-            finalToken = cleanedText
-        }
-        
-        // Get lemma (dictionary form) using NLTagger
-        let lemma = await getLemma(for: finalToken)
-        
-        // Create tokenized word
-        return TokenizedWord(
-            surface: finalToken,
-            lemma: lemma,
-            bounds: selection.bounds(for: selection.pages[0]),
-            selection: selection
-        )
-    }
-    
-    // MARK: - Lemmatization
-    
-    private func getLemma(for text: String) async -> String? {
-        let tagger = NLTagger(tagSchemes: [.lemma, .lexicalClass])
-        tagger.string = text
-        tagger.setLanguage(.japanese, range: text.startIndex..<text.endIndex)
-        
-        var lemma: String?
-        
-        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lemma) { tag, tokenRange in
-            if let tag = tag {
-                lemma = tag.rawValue
-                return false // Stop after first token
-            }
-            return true
-        }
-        
-        // If no lemma found, return nil (will use surface form)
-        return lemma
-    }
-    
-    // MARK: - Fallback Methods
-    
-    private func fallbackToCharacterSelection(at point: CGPoint, on page: PDFPage) async -> TokenizedWord? {
-        print("🔍 Fallback: Trying character selection at point")
-        
-        // Try to select a single character at the point
-        let selectionRect = CGRect(origin: point, size: CGSize(width: 1, height: 1))
-        guard let charSelection = page.selection(for: selectionRect) else {
-            print("❌ Fallback: No selection at point")
-            return nil
-        }
-        
-        guard let charText = charSelection.string, !charText.isEmpty else {
-            print("❌ Fallback: Selection has no text")
-            return nil
-        }
-        
-        print("🔍 Fallback: Selected text: '\(charText)'")
-        
-        // Clean the character
-        let cleanedChar = charText.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
-        guard !cleanedChar.isEmpty else {
-            print("❌ Fallback: Text is only whitespace")
-            return nil
-        }
-        
-        print("🔍 Fallback: Cleaned text: '\(cleanedChar)'")
-        
-        // Try to expand to a word using the character as a seed
-        if let expandedWord = await expandFromCharacter(cleanedChar, at: point, on: page) {
-            print("✅ Fallback: Expanded to word: '\(expandedWord.surface)'")
-            return expandedWord
-        }
-        
-        print("🔍 Fallback: Using character as-is")
-        
-        // Last resort: return just the character
-        return createTokenizedWord(from: charSelection, surface: cleanedChar)
-    }
-    
-    private func expandFromCharacter(_ char: String, at point: CGPoint, on page: PDFPage) async -> TokenizedWord? {
-        // Get the full text of the page
-        guard let pageText = page.string else {
-            return nil
-        }
-        
-        // This is a simplified expansion - in a production app, you might want more sophisticated logic
-        // For now, we'll just try to find the character in context and extract surrounding text
-        
-        // Use NLTokenizer to find word boundaries around the character
-        let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = pageText
-        tokenizer.setLanguage(.japanese)
-        
-        // Find tokens that contain our character
-        var foundToken: String?
-        tokenizer.enumerateTokens(in: pageText.startIndex..<pageText.endIndex) { tokenRange, _ in
-            let token = String(pageText[tokenRange])
-            if token.contains(char) {
-                foundToken = token
-                return false // Stop searching
-            }
-            return true
-        }
-        
-        if let token = foundToken, !token.isEmpty {
-            // Create a selection for this token
-            // Note: This is approximate since we don't have exact bounds
-            if let selection = page.selection(for: CGRect(origin: point, size: CGSize(width: 1, height: 1))) {
-                let lemma = await getLemma(for: token)
-                return TokenizedWord(
-                    surface: token,
-                    lemma: lemma,
-                    bounds: selection.bounds(for: page),
-                    selection: selection
-                )
+        var candidates = dictionaryCandidates
+        let source = text as NSString
+        // Honorifics belong to the following noun in a reading run. Require a
+        // native prefix boundary and a dictionary noun with kanji evidence. A
+        // kana reading such as はなみ needs at least two characters; do not strip
+        // arbitrary kana strings in standalone dictionary lookup.
+        for prefix in native where ["お", "ご"].contains(source.substring(with: prefix)) {
+            for noun in dictionaryCandidates where noun.range.location == NSMaxRange(prefix) {
+                let nounText = source.substring(with: noun.range)
+                let hasWrittenKanji = nounText.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) }
+                let hasKanjiHeadword = nounText.count >= 2 && noun.result.word.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) }
+                guard hasWrittenKanji || hasKanjiHeadword,
+                      noun.result.glosses.contains(where: { $0.partOfSpeech.contains("noun") }) else { continue }
+                var result = noun.result
+                let markedGlosses = result.glosses.map { gloss -> Gloss in
+                    var marked = gloss
+                    marked.labels.append("honorific form")
+                    return marked
+                }
+                result = DictionaryResult(word: result.word, reading: result.reading, glosses: markedGlosses,
+                                          source: result.source, alternatives: result.alternatives, status: result.status, entryID: result.entryID)
+                candidates.append(LexicalCandidate(range: NSRange(location: prefix.location, length: prefix.length + noun.range.length),
+                                                   result: result, priority: noun.priority, isInflected: true, isExpression: noun.isExpression))
             }
         }
-        
-        return nil
-    }
-    
-    // MARK: - Helper Methods
-    
-    private func createTokenizedWord(from selection: PDFSelection, surface: String) -> TokenizedWord? {
-        guard let page = selection.pages.first else {
-            return nil
+        let length = text.utf16.count
+        var boundaries = Set([0, length] + native.flatMap { [$0.location, NSMaxRange($0)] })
+        let sentenceParticles: Set<String> = ["よ", "ね", "な", "さ", "ぞ", "ぜ", "わ"]
+        func isSentenceParticle(_ value: String) -> Bool {
+            let plain = String(value.reversed().drop(while: { $0 == "ー" }).reversed())
+            return sentenceParticles.contains(plain)
         }
-        
-        return TokenizedWord(
-            surface: surface,
-            lemma: nil,
-            bounds: selection.bounds(for: page),
-            selection: selection
-        )
+        func isVerb(_ candidate: LexicalCandidate) -> Bool {
+            candidate.result.glosses.contains { $0.partOfSpeech.contains(where: { $0.contains("verb") }) }
+        }
+        // Native tokenization can put a verb ending and final particle in one
+        // token (てよー). A validated verb ending may split that token before
+        // the particle; retain the exact source offsets on both sides.
+        for candidate in candidates where isVerb(candidate) {
+            let end = NSMaxRange(candidate.range)
+            if let token = native.first(where: { $0.location < end && NSMaxRange($0) > end }),
+               isSentenceParticle(source.substring(with: NSRange(location: end, length: NSMaxRange(token) - end))) {
+                boundaries.insert(end)
+            }
+        }
+        var costs = Array(repeating: Double.infinity, count: length + 1)
+        var paths = Array<[Segment]?>(repeating: nil, count: length + 1)
+        costs[0] = 0
+        paths[0] = []
+        let particles: Set<String> = ["は", "が", "を", "に", "へ", "と", "で", "も", "の", "や", "ね", "よ", "か"]
+        let ns = text as NSString
+        for start in 0..<length where paths[start] != nil {
+            var edges: [(Segment, Double)] = []
+            if let fallback = native.first(where: { $0.location == start }) {
+                edges.append((Segment(range: fallback, result: nil), 5 + Double(fallback.length) * 0.2))
+            } else if let stringIndex = Range(NSRange(location: start, length: 0), in: text)?.lowerBound,
+                      stringIndex < text.endIndex {
+                let next = text.index(after: stringIndex)
+                edges.append((Segment(range: NSRange(stringIndex..<next, in: text), result: nil), 7))
+            }
+            for candidate in candidates where candidate.range.location == start {
+                let end = NSMaxRange(candidate.range)
+                guard end <= length, candidate.range.length > 0,
+                      boundaries.contains(start), boundaries.contains(end) else { continue }
+                if candidate.isInflected {
+                    let absorbsParticle = candidates.contains { shorter in
+                        let shorterEnd = NSMaxRange(shorter.range)
+                        guard shorter.range.location == start, shorterEnd < end, isVerb(shorter) else { return false }
+                        return isSentenceParticle(ns.substring(with: NSRange(location: shorterEnd, length: end - shorterEnd)))
+                    }
+                    if absorbsParticle { continue }
+                }
+                let crossed = native.filter { $0.location > start && $0.location < end }
+                let particleCrossings = crossed.filter {
+                    NSMaxRange($0) < end && particles.contains(ns.substring(with: $0))
+                }.count
+                let visible = ns.substring(with: candidate.range)
+                let hasVerbInterpretation = candidates.contains { $0.range == candidate.range && $0.isInflected }
+                let kanaReadingHomograph = candidate.isInflected == false && candidate.result.word != visible
+                    && visible.unicodeScalars.allSatisfy { (0x3040...0x30FF).contains($0.value) }
+                    && hasVerbInterpretation
+                let isAuxiliary = candidate.result.glosses.isEmpty == false && candidate.result.glosses.allSatisfy {
+                    $0.partOfSpeech.contains("aux-v") || $0.partOfSpeech.contains("auxiliary verb")
+                }
+                let cost = 2.5 + Double(crossed.count) * 0.65
+                    + Double(particleCrossings) * 3
+                    + (candidate.isInflected ? 0.25 : 0)
+                    + (kanaReadingHomograph ? 0.75 : 0)
+                    + (candidate.isExpression ? 5 : 0)
+                    + (isAuxiliary ? 1.0 : 0)
+                    - min(Double(candidate.priority), 100) * 0.008
+                var resolved = candidate.result
+                let competing = candidates.filter { $0.range == candidate.range }.flatMap { [$0.result] + $0.result.alternatives }
+                var seen: Set<String> = ["\(resolved.entryID ?? 0):\(resolved.word):\(resolved.reading)"]
+                resolved.alternatives = (resolved.alternatives + competing).compactMap { entry in
+                    let key = "\(entry.entryID ?? 0):\(entry.word):\(entry.reading)"
+                    guard seen.insert(key).inserted else { return nil }
+                    var alternative = entry
+                    alternative.alternatives = []
+                    return alternative
+                }
+                edges.append((Segment(range: candidate.range, result: resolved), max(0.5, cost)))
+            }
+            for (edge, cost) in edges {
+                let end = NSMaxRange(edge.range)
+                if costs[start] + cost < costs[end] {
+                    costs[end] = costs[start] + cost
+                    paths[end] = (paths[start] ?? []) + [edge]
+                }
+            }
+        }
+        return paths[length] ?? native.map { Segment(range: $0, result: nil) }
     }
-    
-    // MARK: - Script Detection Helpers
-    
-    private func containsJapanese(_ text: String) -> Bool {
-        // Check if text contains hiragana, katakana, or kanji
-        let japanesePattern = "[\\u3040-\\u309F\\u30A0-\\u30FF\\u4E00-\\u9FFF]"
-        return text.range(of: japanesePattern, options: .regularExpression) != nil
+
+    private func makeWord(surface: String, glyphs: [Glyph], on page: PDFPage, result: DictionaryResult?) -> TokenizedWord? {
+        guard glyphs.isEmpty == false else { return nil }
+        // Merge adjacent source ranges; preserve disjoint ranges across layout newlines.
+        var ranges: [NSRange] = []
+        for glyph in glyphs {
+            if let previous = ranges.last, NSMaxRange(previous) == glyph.range.location {
+                ranges[ranges.count - 1].length += glyph.range.length
+            } else { ranges.append(glyph.range) }
+        }
+        var selection: PDFSelection?
+        for range in ranges {
+            guard let part = page.selection(for: range) else { return nil }
+            if let existing = selection { existing.add(part) } else { selection = part }
+        }
+        guard let selection,
+              Self.normalizedSelection(selection.string ?? "") == Self.normalizedSelection(surface) else { return nil }
+        return TokenizedWord(surface: surface, lemma: result?.word, bounds: selection.bounds(for: page),
+                             selection: selection, dictionaryResult: result, sourceRanges: ranges)
     }
-    
-    private func isMixedScript(_ text: String) -> Bool {
-        let hasJapanese = containsJapanese(text)
-        let hasNonJapanese = text.range(of: "[a-zA-Z0-9]", options: .regularExpression) != nil
-        return hasJapanese && hasNonJapanese
+
+    static func normalizedSelection(_ text: String) -> String {
+        text.components(separatedBy: .whitespacesAndNewlines).joined().precomposedStringWithCanonicalMapping
+    }
+
+    private static func containsJapanese(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            [0x3005, 0x3006, 0x3007, 0x303B].contains(scalar.value) || (0x3040...0x30FF).contains(scalar.value) || (0x3400...0x9FFF).contains(scalar.value)
+                || (0xFF66...0xFF9F).contains(scalar.value) || (0x20000...0x323AF).contains(scalar.value)
+        }
+    }
+
+    private static func distance(_ point: CGPoint, from rect: CGRect) -> CGFloat {
+        hypot(max(rect.minX - point.x, 0, point.x - rect.maxX), max(rect.minY - point.y, 0, point.y - rect.maxY))
     }
 }

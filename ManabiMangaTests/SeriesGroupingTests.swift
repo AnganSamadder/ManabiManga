@@ -283,7 +283,7 @@ struct SeriesGroupingTests {
         #expect(lastReadVolume.volumeNumber == 1)
         
         // Simulate reading Vol 2 by updating its reading position
-        await mockService.updateReadingPosition(doc2.id, page: 5, zoom: 1.5)
+        try await mockService.updateReadingPosition(doc2.id, page: 5, zoom: 1.5)
         
         // Reload documents to simulate app restart
         await viewModel.loadDocuments()
@@ -352,7 +352,7 @@ struct SeriesGroupingTests {
         #expect(lastReadVolume.currentPage == 20)
         
         // Simulate reading Vol 1 (update reading position)
-        await mockService.updateReadingPosition(doc1.id, page: 25, zoom: 1.0)
+        try await mockService.updateReadingPosition(doc1.id, page: 25, zoom: 1.0)
         
         // Second session - simulate app restart by creating new view model
         let viewModel2 = DocumentViewModel(documentService: mockService)
@@ -434,7 +434,7 @@ struct SeriesGroupingTests {
         #expect(narutoLastRead.volumeNumber == 1)
         
         // Update reading position for One Piece Vol 1
-        await mockService.updateReadingPosition(onePieceVol1.id, page: 30, zoom: 1.2)
+        try await mockService.updateReadingPosition(onePieceVol1.id, page: 30, zoom: 1.2)
         
         // Reload to simulate app restart
         await viewModel.loadDocuments()
@@ -515,31 +515,5 @@ class MockDocumentServiceWithUpdates: DocumentService {
         document.lastOpened = Date()
         
         try context.save()
-    }
-}
-
-// MARK: - Mock Document Service
-
-class MockDocumentService: DocumentService {
-    private let documents: [Document]
-    
-    init(documents: [Document]) {
-        self.documents = documents
-    }
-    
-    func importDocument(from url: URL) async throws -> Document {
-        fatalError("Not implemented for tests")
-    }
-    
-    func fetchAllDocuments() async throws -> [Document] {
-        return documents
-    }
-    
-    func deleteDocument(_ id: UUID) async throws {
-        fatalError("Not implemented for tests")
-    }
-    
-    func updateReadingPosition(_ id: UUID, page: Int, zoom: CGFloat) async throws {
-        fatalError("Not implemented for tests")
     }
 }

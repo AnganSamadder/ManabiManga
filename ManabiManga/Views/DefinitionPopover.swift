@@ -13,76 +13,170 @@ struct DefinitionPopoverContainer: View {
     let result: DictionaryResult
     let anchorBounds: CGRect
     let fontSize: PopoverFontSize
+    var surface: String? = nil
     let onDismiss: () -> Void
-    
+
     var body: some View {
-        ZStack {
-            // Transparent background to capture taps
-            Color.black.opacity(0.001)
-                .ignoresSafeArea()
-                .onTapGesture {
-                    onDismiss()
-                }
-            
-            // Popover content - centered for now
-            VStack(alignment: .leading, spacing: 12) {
-                // Kanji/Word
-                Text(result.word)
-                    .font(.system(size: fontSize.baseFontSize * 1.5, weight: .bold))
-                    .foregroundColor(.primary)
-                
-                // Reading (if available and different from word)
-                if !result.reading.isEmpty && result.reading != result.word {
-                    Text(result.reading)
-                        .font(.system(size: fontSize.baseFontSize * 1.2))
-                        .foregroundColor(.secondary)
-                }
-                
-                // Glosses
-                if !result.glosses.isEmpty {
-                    Divider()
-                        .padding(.vertical, 4)
-                    
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(result.glosses.enumerated()), id: \.offset) { index, gloss in
-                            // Check if this is an instructional message (multi-line with newlines)
-                            if gloss.definition.contains("\n") {
-                                // Display as plain text without numbering for instructions
-                                Text(gloss.definition)
-                                    .font(.system(size: fontSize.baseFontSize))
-                                    .foregroundColor(.primary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                GlossView(
-                                    gloss: gloss,
-                                    index: index + 1,
-                                    fontSize: fontSize.baseFontSize
-                                )
-                            }
+        GeometryReader { geometry in
+            let placement = DefinitionCardPlacement(size: geometry.size, anchor: anchorBounds)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(surface ?? result.word)
+                            .font(.system(size: fontSize.baseFontSize * 1.4, weight: .bold))
+                            .accessibilityIdentifier("definition.surface")
+                        if result.alternatives.isEmpty, let surface, surface != result.word {
+                            Text("Dictionary form: \(result.word)")
+                                .font(.system(size: fontSize.baseFontSize))
+                                .foregroundStyle(.secondary)
+                        }
+                        if result.alternatives.isEmpty, !result.reading.isEmpty && result.reading != result.word {
+                            Text(result.reading)
+                                .font(.system(size: fontSize.baseFontSize))
+                                .foregroundStyle(.secondary)
+                        }
+                        if !result.alternatives.isEmpty {
+                            Text("Possible meanings")
+                                .font(.system(size: fontSize.baseFontSize, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("definition.possible-meanings")
                         }
                     }
+                    Spacer(minLength: 8)
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close definition")
                 }
-                
-                // Source indicator
-                HStack {
-                    Spacer()
-                    Text(result.source == .system ? "System Dictionary" : "JMdict")
-                        .font(.system(size: fontSize.baseFontSize * 0.75))
-                        .foregroundColor(.secondary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        switch result.status {
+                        case .found:
+                            ForEach(([result] + result.alternatives).map(DefinitionEntry.init)) { entry in
+                                if !result.alternatives.isEmpty {
+                                    if entry.id != DefinitionEntry(result).id { Divider() }
+                                    Text(entry.result.word)
+                                        .font(.system(size: fontSize.baseFontSize, weight: .semibold))
+                                        .accessibilityIdentifier("definition.entry.headword")
+                                    if entry.result.reading != entry.result.word {
+                                        Text(entry.result.reading)
+                                            .font(.system(size: fontSize.baseFontSize))
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityIdentifier("definition.entry.reading")
+                                    }
+                                }
+                                ForEach(entry.senses) { sense in
+                                    GlossView(gloss: sense.gloss, index: sense.number, fontSize: fontSize.baseFontSize)
+                                }
+                            }
+                        case .notFound:
+                            Text("No dictionary entry found for this word.")
+                        case .unavailable:
+                            Text("The bundled dictionary could not be opened.")
+                        }
+                        Divider()
+                        if result.source == .local {
+                            Text("JMdict data from EDRDG")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Link("Dictionary licence", destination: URL(string: "https://www.edrdg.org/edrdg/licence.html")!)
+                                .font(.caption)
+                        } else {
+                            Text("System Dictionary")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .accessibilityIdentifier("definition.senses")
             }
-            .padding(16)
-            .frame(maxWidth: 320)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.regularMaterial)
-            )
-            .overlay(
+            .padding(12)
+            .frame(width: placement.frame.width, height: placement.frame.height)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.15), radius: 8, x: 0, y: 4)
+            }
+            .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
+            .position(x: placement.frame.midX, y: placement.frame.midY)
+            .accessibilityIdentifier("definition.card")
         }
+    }
+}
+
+private struct DefinitionEntry: Identifiable {
+    let result: DictionaryResult
+
+    init(_ result: DictionaryResult) { self.result = result }
+
+    var id: String {
+        [result.entryID.map(String.init) ?? "", result.word, result.reading,
+         result.glosses.map { $0.senseID.map(String.init) ?? $0.definition }.joined(separator: "\u{1F}")]
+            .joined(separator: "\u{1E}")
+    }
+
+    var senses: [DefinitionSense] {
+        result.glosses.enumerated().map { DefinitionSense(gloss: $0.element, number: $0.offset + 1) }
+    }
+}
+
+private struct DefinitionSense: Identifiable {
+    let gloss: Gloss
+    let number: Int
+    var id: String { gloss.senseID.map(String.init) ?? gloss.definition }
+}
+
+/// Keeps the card in the reader's coordinate space, on the roomier side of the word.
+struct DefinitionCardPlacement {
+    let frame: CGRect
+
+    init(size: CGSize, anchor: CGRect) {
+        let margin: CGFloat = 12
+        let gap: CGFloat = 10
+        let width = max(0, min(380, size.width - margin * 2))
+        let viewport = CGRect(origin: .zero, size: size)
+        let visibleAnchor = anchor.intersection(viewport)
+        let hasAnchor = !visibleAnchor.isNull && !visibleAnchor.isEmpty
+        let spaceAbove = hasAnchor ? max(0, visibleAnchor.minY - margin - gap) : 0
+        let spaceBelow = hasAnchor ? max(0, size.height - visibleAnchor.maxY - margin - gap) : max(0, size.height - margin * 2)
+        let above = spaceAbove > spaceBelow
+        let availableHeight = above ? spaceAbove : spaceBelow
+        // A long vertical word can leave more useful space beside it than above or below it.
+        let leftWidth = hasAnchor ? max(0, visibleAnchor.minX - margin - gap) : 0
+        let rightWidth = hasAnchor ? max(0, size.width - visibleAnchor.maxX - margin - gap) : 0
+        if availableHeight < 160, max(leftWidth, rightWidth) >= min(260, width) {
+            let left = leftWidth > rightWidth
+            let sideWidth = min(width, left ? leftWidth : rightWidth)
+            let sideHeight = min(360, max(0, size.height - margin * 2))
+            let sideX = left ? visibleAnchor.minX - gap - sideWidth : visibleAnchor.maxX + gap
+            let sideY = min(max(margin, visibleAnchor.midY - sideHeight / 2), max(margin, size.height - margin - sideHeight))
+            frame = CGRect(x: sideX, y: sideY, width: sideWidth, height: sideHeight)
+            return
+        }
+        if availableHeight < 160 {
+            // A word spanning most of the viewport leaves no non-overlapping card
+            // position. Keep the close control and scrollable definitions usable.
+            let fallbackHeight = min(240, max(0, size.height - margin * 2))
+            frame = CGRect(x: max(margin, (size.width - width) / 2),
+                           y: max(margin, size.height - margin - fallbackHeight),
+                           width: width, height: fallbackHeight)
+            return
+        }
+        let height = min(360, availableHeight)
+        let x = min(max(margin, (hasAnchor ? visibleAnchor.midX : size.width / 2) - width / 2), max(margin, size.width - width - margin))
+        let y: CGFloat
+        if hasAnchor {
+            y = above ? visibleAnchor.minY - gap - height : visibleAnchor.maxY + gap
+        } else {
+            y = max(margin, size.height - margin - height)
+        }
+        frame = CGRect(x: x, y: y, width: width, height: height)
     }
 }
 
@@ -97,21 +191,19 @@ struct GlossView: View {
         VStack(alignment: .leading, spacing: 4) {
             // Part of speech tags (if available)
             if !gloss.partOfSpeech.isEmpty {
-                HStack(spacing: 4) {
-                    ForEach(gloss.partOfSpeech, id: \.self) { pos in
-                        Text(pos)
-                            .font(.system(size: fontSize * 0.75, weight: .medium))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(
-                                Capsule()
-                                    .fill(Color.accentColor.opacity(0.8))
-                            )
-                    }
-                }
+                Text(gloss.partOfSpeech.joined(separator: " · "))
+                    .font(.system(size: fontSize * 0.75, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             
+            if !gloss.labels.isEmpty {
+                Text(gloss.labels.joined(separator: " · "))
+                    .font(.system(size: fontSize * 0.8))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             // Definition with number
             HStack(alignment: .top, spacing: 6) {
                 Text("\(index).")

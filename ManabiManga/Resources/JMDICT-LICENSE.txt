@@ -1,0 +1,40 @@
+JMdict dictionary data
+
+Copyright James William Breen and the Electronic Dictionary Research and
+Development Group (EDRDG).
+
+These files are the property of the Electronic Dictionary Research and
+Development Group, and are used in conformance with the Group's licence.
+
+The Japanese and English JMdict data and the derived jmdict.db are distributed
+under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+This data licence does not apply to the application's source code.
+
+EDRDG licence and copyright statement:
+https://www.edrdg.org/edrdg/licence.html
+
+CC BY-SA 4.0 licence and legal code:
+https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Project documentation:
+https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project
+
+Source data:
+https://www.edrdg.org/pub/Nihongo/JMdict_e.gz
+
+Changes: Converted the source XML to a SQLite term index, retaining spellings,
+readings, all English senses, grammatical codes, usage labels, and reading/sense
+restrictions. Definitions are grouped by sense in the app. No dictionary
+definitions were authored by ManabiManga.
+
+The bundled jmdict.provenance.json identifies the source date, downloaded source
+SHA-256, database SHA-256, transformation, and record counts. The maintained
+builder is ios/scripts/build_jmdict_db.py (scripts/build_jmdict_db.py relative to
+the iOS repository). To refresh from the source, run:
+
+    /usr/bin/python3 scripts/build_jmdict_db.py
+
+To reproduce using an already downloaded source archive, run:
+
+    /usr/bin/python3 scripts/build_jmdict_db.py --source /path/to/JMdict_e.gz

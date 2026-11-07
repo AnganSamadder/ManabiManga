@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-11-06T16:53:42.674067+00:00",
+  "auditExitStatus": 1,
+  "semanticExitStatus": 0,
+  "manifest": {
+    "filename": "manabi-continued-manifest.json",
+    "byteCount": 12716,
+    "sha256": "59fac70170774df6ec54242d0fb22fc1fb8ecc4c5b1f239544f3dae720cf6065"
+  },
+  "artifacts": [
+    {
+      "filename": "DictionaryService.swift",
+      "byteCount": 23366,
+      "sha256": "5711ec241e9479e5cb9fbe637cd6e1faef9538e2fb07eb1016598a0cee37b12f"
+    },
+    {
+      "filename": "JapaneseDeinflector.swift",
+      "byteCount": 8033,
+      "sha256": "aa39daff53482625d4df7c0e33590f7c56eb25d999268ac7c1ce5d6b5560356f"
+    },
+    {
+      "filename": "TokenizerService.swift",
+      "byteCount": 25804,
+      "sha256": "d595c580d5f8921746d86a633978e90d4008a0ddae332d3c496484c0f200d888"
+    },
+    {
+      "filename": "jmdict.db",
+      "byteCount": 100904960,
+      "sha256": "653df002fc9f0dc6d451c35e0ed70fdcabc798620735fac31d189515998702e8"
+    },
+    {
+      "filename": "audit_manga_corpus.swift",
+      "byteCount": 20421,
+      "sha256": "44ee3bb1e126d7fdd3d0765b37355fd5d19c4ef31e07015e8d3b4d6312e63f2d"
+    },
+    {
+      "filename": "check_manga_semantics.swift",
+      "byteCount": 6667,
+      "sha256": "e7ac969f0b37855017f585d79e41442cef84bc6bcdb9126e5e3807527dd13429"
+    },
+    {
+      "filename": "run_manga_validation.sh",
+      "byteCount": 4266,
+      "sha256": "bdf9c5f4d211e81e4b2eb8d293ee3f5f1d78eb5098e9239874c3fb3abf7d04f0"
+    },
+    {
+      "filename": "manga-semantic-goldens.json",
+      "byteCount": 38104,
+      "sha256": "546b1f2dfa10b77dd77941fe68398861be4008db5ae6b96719dad24c18d3732c"
+    }
+  ],
+  "reports": [
+    {
+      "filename": "manga-corpus-validation.json",
+      "byteCount": 1589352,
+      "sha256": "f8c7d4d6c7c7b1b1c799737fcaff64e265e9dd03a04f15eadae01d618b9f13e4"
+    },
+    {
+      "filename": "manga-semantic-validation.json",
+      "byteCount": 25891,
+      "sha256": "010a6badb2e2a5daddad6ed1342cf6c1a59f44c469c51b880fdf199c750e8f08"
+    }
+  ],
+  "missingReports": []
+}
