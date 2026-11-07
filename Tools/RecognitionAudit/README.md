@@ -26,7 +26,7 @@ Supply local PDFs and keep the optional lookup queue outside Git:
 
 The optional JSONL queue contains each distinct selected occurrence once, with its page, exact UTF-16 ranges, selected text, reading, primary definitions, and alternative headwords. It is an unreviewed queue, not a correctness label. The audit exits 1 for unresolved taps, invalid source geometry, or source-position failures. Known source defects remain failures.
 
-Run `scripts/check_manga_semantics.swift` against `docs/manga-semantic-goldens.json` to check the reviewed meanings. Those goldens require the intended word, reading, a primary dictionary entry containing the expected sense, reading-order source ranges, and exact PDFSelection positions. They do not require that sense to be displayed first. Wrapped words may have a PDF extraction order different from their reading order; each order is checked against the appropriate source representation.
+Run `scripts/check_manga_semantics.swift` against `docs/manga-semantic-goldens.json` to check the reviewed meanings. Those goldens require the intended word, reading, a dictionary entry containing the expected sense, reading-order source ranges, and exact PDFSelection positions. Most cases require the primary entry; six explicitly allow an alternative. They do not require that sense to be displayed first. Wrapped words may have a PDF extraction order different from their reading order; each order is checked against the appropriate source representation.
 
 Compare two complete private queues to review changes in segmentation and meaning:
 
