@@ -1,57 +1,72 @@
 # ManabiManga
 
-An iOS reader for Japanese manga PDFs with embedded text and an offline Japanese-English dictionary.
+A reader for Japanese manga PDFs with embedded text and an offline Japanese-English dictionary.
 
-Tap a word to highlight its original characters and see its reading and definitions. The reader handles horizontal and vertical text, compounds, common conjugations, repeated words, and separate furigana. Definitions remain scrollable, and tapping another word replaces the selection.
+## Repository layout
 
-Image-only PDFs can be read, but word lookup requires an embedded text layer. OCR is not part of the tap flow. Incorrect characters or overlapping boxes in an existing text layer can still limit lookup accuracy. Ambiguous dictionary matches appear under “Possible meanings,” with each entry’s headword and reading.
+This repository has one Git root. The native app and its validation tools live in `ios/`; workspace commands live at the root.
+
+```text
+ManabiManga/
+├── .git/
+├── AGENTS.md
+├── Makefile
+├── ManabiManga.xcworkspace/
+├── ios/
+│   ├── ManabiManga.xcodeproj/
+│   ├── ManabiManga/
+│   ├── ManabiMangaTests/
+│   ├── ManabiMangaUITests/
+│   ├── docs/
+│   └── scripts/
+└── scripts/
+    └── build_jmdict_db.py
+```
+
+The [iOS README](ios/README.md) covers reader behavior, dictionary data, and private corpus validation. Its commands run from `ios/`.
 
 ## Build and test
 
-Open `ManabiManga.xcodeproj` in Xcode. The deployment target is iOS 17.6. This change was verified with Xcode 26 and an iOS 26 simulator.
+Run these commands from the repository root with Xcode selected as the active developer directory:
 
 ```sh
-xcodebuild test -project ManabiManga.xcodeproj -scheme ManabiManga \
-  -destination 'platform=iOS Simulator,id=YOUR_SIMULATOR_UDID' \
-  -only-testing:ManabiMangaTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
-/usr/bin/python3 -m unittest discover -s scripts -p 'test_*.py' -v
+make help
+make open
+make build
+make test-python
 ```
 
-The standard tests generate their own small PDFs. Private corpus tests run only when PDFs have been staged in the simulator. The optional library UI test requires the local corpus library seed and otherwise skips.
-
-## Dictionary
-
-The bundled SQLite database derives from JMdict. The builder indexes all spellings and readings and keeps every English sense, grammatical label, and spelling/reading restriction. Lookups use exact matches and grammatical deinflection, including conditional, negative, and adjective-adverb forms. Hiragana loanwords can resolve to an exact katakana entry after native matches fail. They do not substitute a longer prefix match for an unknown word.
-
-Rebuild from the current JMdict release:
+List available simulators, then run the app's unit tests on one:
 
 ```sh
-/usr/bin/python3 scripts/build_jmdict_db.py
+xcrun simctl list devices available
+make test SIMULATOR_ID=YOUR_SIMULATOR_UDID
 ```
 
-For a reproducible rebuild, pass `--source /path/to/JMdict_e.gz`. The builder validates its output before replacing the bundled database and writes source and database hashes to `ManabiManga/Resources/jmdict.provenance.json`. Rebuild the data when preparing releases to keep the bundled dictionary current.
+`make build` builds for a generic iOS simulator with signing disabled. Build products go in `.build/DerivedData`. Override `DERIVED_DATA` to use another directory or `JOBS` to change the default two build jobs. UI and private corpus tests remain opt-in through the commands in the iOS README.
 
-JMdict copyright belongs to James William Breen and the Electronic Dictionary Research and Development Group. The derived dictionary is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See the [EDRDG licence statement](https://www.edrdg.org/edrdg/licence.html), [JMdict project](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), and [bundled attribution](ManabiManga/Resources/JMDICT-LICENSE.txt). The data licence applies separately from the application code.
+The root workspace references `ios/ManabiManga.xcodeproj`. Opening that project directly still works.
 
-## Private manga validation
+## Dictionary tools
 
-The [reviewed plan](docs/embedded-text-plan.md) explains the defects and fixes. The [validation notes](docs/validation.md) describe the test scope and limits; the [page-level report](docs/manga-corpus-validation.json) records the corpus results.
-
-To run the simulator corpus check on a dedicated device:
+Rebuild the bundled dictionary with `make dictionary`, or pass arguments through the existing root entry point:
 
 ```sh
-scripts/run_local_corpus.sh YOUR_SIMULATOR_UDID /path/to/private/pdfs
+/usr/bin/python3 scripts/build_jmdict_db.py --source /path/to/JMdict_e.gz
 ```
 
-The script stages PDFs outside the repository and writes the results beside the input files. To seed the local simulator library for the optional UI test, create `.seed-library` in its `Documents/ValidationCorpus` directory and run `LocalMangaCorpusTests` once.
+The builder lives in `ios/scripts/` and resolves its output relative to that file. It writes the database and provenance into `ios/ManabiManga/Resources/` regardless of the caller's directory. Dictionary attribution and licensing are documented in the [iOS README](ios/README.md#dictionary).
 
-Run both macOS validators from fresh production sources:
+## T3 Code and worktrees
+
+Register this repository's root directory in T3 Code. Git branches and worktrees cover the whole repository, including `ios/`, the Xcode workspace, and root commands.
+
+Create a worktree from a commit containing this layout:
 
 ```sh
-scripts/run_manga_validation.sh /path/to/private/full-volumes \
-  /path/to/private/corpus-manifest.json /tmp/manabi-validation
+git worktree add -b feature/my-change ../ManabiManga-my-change HEAD
 ```
 
-The manifest is an array of objects with `file` (local PDF path), `source` (original filename), and optional `originalPages` (one-based page numbers for extracted samples). Full-volume PDFs for semantic checks must keep the filenames and hashes recorded in `docs/manga-semantic-goldens.json`. The wrapper rejects sources changed during the run. The reports cover 1,806 pages and 72 visually reviewed words (251 glyph taps). PDF paths in the manifest may be absolute or relative to the manifest directory. The run record binds report hashes to the checked source, dictionary, scripts, goldens, manifest, and exit statuses. Existing report files in the output directory are replaced. The current corpus exits 1 for one reviewed zero-width source rectangle; all curated semantic checks pass. See `docs/manga-source-issues.json`.
+Earlier commits have the app at the Git root. An older branch keeps that layout until it incorporates the migration commit. Commit its local work before rebasing onto the migrated base, then check its paths before running commands. Git can follow the app's directory move when replaying changes.
 
-For the optional interaction UI scenarios, create `.seed-reader-ui` alongside `.seed-library` and run `LocalMangaCorpusTests` before `ManabiMangaUITests`. This seeds a two-page reader PDF and disposable library documents for scrolling, opening, and swipe deletion. The reader checks definitions and highlight pixels through replacement, dismissal, page changes, rotation, and zoom. Manga files, page images, and full extracted text stay outside Git.
+Keep private manga PDFs, rendered pages, and full extracted text outside the repository.
