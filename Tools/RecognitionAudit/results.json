@@ -1,0 +1,471 @@
+{
+  "scope": "All 15 local Yotsuba volumes, direct production-service taps at every usable Japanese embedded-text glyph center. Semantic correctness is checked only for the curated goldens and separately reviewed changes.",
+  "baselineCommit": "9d2ff8b8621a873188e477a3f7f415486fc2e324",
+  "environment": "Version 26.0.1 (Build 25A362)",
+  "baseline": {
+    "totalPages": 3336,
+    "embeddedTextPages": 2986,
+    "japaneseCharacters": 174906,
+    "resolvedTaps": 174905,
+    "unresolvedTaps": 0,
+    "invalidSourceGeometry": 1,
+    "invariantFailures": 0,
+    "dictionaryBackedTaps": 164185,
+    "dictionaryMissTaps": 10720,
+    "blankTaps": 82290,
+    "punctuationTaps": 1632,
+    "ambiguousCenters": 863,
+    "ambiguousPunctuationCenters": 18,
+    "ambiguousPunctuationSelections": 0,
+    "sourceArtifacts": [
+      {
+        "byteCount": 23366,
+        "filename": "DictionaryService.swift",
+        "sha256": "5711ec241e9479e5cb9fbe637cd6e1faef9538e2fb07eb1016598a0cee37b12f"
+      },
+      {
+        "byteCount": 8033,
+        "filename": "JapaneseDeinflector.swift",
+        "sha256": "aa39daff53482625d4df7c0e33590f7c56eb25d999268ac7c1ce5d6b5560356f"
+      },
+      {
+        "byteCount": 25804,
+        "filename": "TokenizerService.swift",
+        "sha256": "d595c580d5f8921746d86a633978e90d4008a0ddae332d3c496484c0f200d888"
+      },
+      {
+        "byteCount": 100904960,
+        "filename": "jmdict.db",
+        "sha256": "653df002fc9f0dc6d451c35e0ed70fdcabc798620735fac31d189515998702e8"
+      }
+    ],
+    "generatedAt": "2026-11-07T10:23:36Z",
+    "coldPageTiming": {
+      "count": 2978,
+      "maxMilliseconds": 1090.9050416667014,
+      "medianMilliseconds": 8.524374978151172,
+      "p95Milliseconds": 62.55954166408628
+    },
+    "warmTapTiming": {
+      "count": 171927,
+      "maxMilliseconds": 1528.1285000091884,
+      "medianMilliseconds": 0.08895833161659539,
+      "p95Milliseconds": 8.30108331865631
+    },
+    "strictExitStatus": 1,
+    "lookupOccurrences": 76914,
+    "dictionaryMissOccurrences": 4696,
+    "compilerFlags": [
+      "-O",
+      "-whole-module-optimization",
+      "-num-threads",
+      "2",
+      "-parse-as-library"
+    ],
+    "harness": "Standalone frozen audit_manga_corpus.swift, binary audit-committed"
+  },
+  "final": {
+    "totalPages": 3336,
+    "embeddedTextPages": 2986,
+    "japaneseCharacters": 174906,
+    "resolvedTaps": 174905,
+    "unresolvedTaps": 0,
+    "invalidSourceGeometry": 1,
+    "invariantFailures": 0,
+    "dictionaryBackedTaps": 164391,
+    "dictionaryMissTaps": 10514,
+    "blankTaps": 82290,
+    "punctuationTaps": 1632,
+    "ambiguousCenters": 863,
+    "ambiguousPunctuationCenters": 18,
+    "ambiguousPunctuationSelections": 0,
+    "sourceArtifacts": [
+      {
+        "byteCount": 24140,
+        "filename": "DictionaryService.swift",
+        "sha256": "71793542d7c11a8b20c1178a43d4b844877df5d475f6678521f2319b01b0da52"
+      },
+      {
+        "byteCount": 9086,
+        "filename": "JapaneseDeinflector.swift",
+        "sha256": "796ee7777525dd729d807542cf1641b7fadd2994c9d9a0e1746921c2fadd12dd"
+      },
+      {
+        "byteCount": 36019,
+        "filename": "TokenizerService.swift",
+        "sha256": "e4191946ebc3ac67607452d37aa64f4202594f591089329b812a1772d13f1da3"
+      },
+      {
+        "byteCount": 100904960,
+        "filename": "jmdict.db",
+        "sha256": "653df002fc9f0dc6d451c35e0ed70fdcabc798620735fac31d189515998702e8"
+      }
+    ],
+    "generatedAt": "2026-11-07T21:00:35Z",
+    "coldPageTiming": {
+      "count": 2978,
+      "maxMilliseconds": 1306.0104583273642,
+      "medianMilliseconds": 9.85870833392255,
+      "p95Milliseconds": 51.842208340531215
+    },
+    "warmTapTiming": {
+      "count": 171927,
+      "maxMilliseconds": 1189.479583321372,
+      "medianMilliseconds": 0.09470831719227135,
+      "p95Milliseconds": 6.655249977484345
+    },
+    "strictExitStatus": 1,
+    "lookupOccurrences": 77027,
+    "dictionaryMissOccurrences": 4603,
+    "compilerFlags": [
+      "-O",
+      "-whole-module-optimization",
+      "-num-threads",
+      "2",
+      "-parse-as-library"
+    ],
+    "harness": "Combined unchanged validation entry points, binary validation-final8 audit"
+  },
+  "semanticValidation": {
+    "wordCount": 120,
+    "glyphTaps": 371,
+    "failures": 0
+  },
+  "lookupComparison": {
+    "baselineOccurrences": 76914,
+    "candidateOccurrences": 77027,
+    "introducedSelections": 1111,
+    "removedSelections": 998,
+    "changedLookupsAtSamePositions": 13437,
+    "baselineWithoutDefinition": 4696,
+    "candidateWithoutDefinition": 4603
+  },
+  "documents": [
+    {
+      "filename": "よつばと! vol01 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 66676772,
+        "filename": "よつばと! vol01 - MKR2PDF.pdf",
+        "sha256": "b42cee3bdb01986dcbb6397df81a5a533151657ee2fe6f7188d3aa477c5f2a58"
+      },
+      "pages": 231,
+      "japaneseCharacters": 11223,
+      "resolvedTaps": 11223,
+      "dictionaryMissTaps": 848,
+      "lookupOccurrences": 5045,
+      "dictionaryMissOccurrences": 392
+    },
+    {
+      "filename": "よつばと! vol02 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 52511257,
+        "filename": "よつばと! vol02 - MKR2PDF.pdf",
+        "sha256": "7c828f3177cba551ada9f1990ed9e25195b3e83f77a81cb4fa8bc2678758a988"
+      },
+      "pages": 200,
+      "japaneseCharacters": 8028,
+      "resolvedTaps": 8028,
+      "dictionaryMissTaps": 691,
+      "lookupOccurrences": 3674,
+      "dictionaryMissOccurrences": 310
+    },
+    {
+      "filename": "よつばと! vol03 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 47998292,
+        "filename": "よつばと! vol03 - MKR2PDF.pdf",
+        "sha256": "9d5090d1e716242c497c1efdb0705c251a4c1ab40bbd774b34e907c60b7039e0"
+      },
+      "pages": 192,
+      "japaneseCharacters": 10218,
+      "resolvedTaps": 10218,
+      "dictionaryMissTaps": 620,
+      "lookupOccurrences": 4669,
+      "dictionaryMissOccurrences": 300
+    },
+    {
+      "filename": "よつばと! vol04 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 48871601,
+        "filename": "よつばと! vol04 - MKR2PDF.pdf",
+        "sha256": "64357a66f84d69b09d7d482cd285d6d4a438968000734d8f65acf23d1dba3e44"
+      },
+      "pages": 199,
+      "japaneseCharacters": 13255,
+      "resolvedTaps": 13254,
+      "dictionaryMissTaps": 897,
+      "lookupOccurrences": 5908,
+      "dictionaryMissOccurrences": 410
+    },
+    {
+      "filename": "よつばと! vol05 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 62278076,
+        "filename": "よつばと! vol05 - MKR2PDF.pdf",
+        "sha256": "3c6dacf912aa8f0d7f492c2407c7ee780dcc9cb29e726d4630062625ced39c6f"
+      },
+      "pages": 214,
+      "japaneseCharacters": 11842,
+      "resolvedTaps": 11842,
+      "dictionaryMissTaps": 921,
+      "lookupOccurrences": 5366,
+      "dictionaryMissOccurrences": 397
+    },
+    {
+      "filename": "よつばと! vol06 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 48682833,
+        "filename": "よつばと! vol06 - MKR2PDF.pdf",
+        "sha256": "492d4587bff29e7e06a391a75c436f9d59668427d117c6fd830be1b6a067d367"
+      },
+      "pages": 205,
+      "japaneseCharacters": 10394,
+      "resolvedTaps": 10394,
+      "dictionaryMissTaps": 664,
+      "lookupOccurrences": 4536,
+      "dictionaryMissOccurrences": 291
+    },
+    {
+      "filename": "よつばと! vol07 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 68337013,
+        "filename": "よつばと! vol07 - MKR2PDF.pdf",
+        "sha256": "5a417f7718f2de99e09c6e79d8989b5b67664009d50e92c6defbefa9a0994291"
+      },
+      "pages": 212,
+      "japaneseCharacters": 12897,
+      "resolvedTaps": 12897,
+      "dictionaryMissTaps": 770,
+      "lookupOccurrences": 5699,
+      "dictionaryMissOccurrences": 333
+    },
+    {
+      "filename": "よつばと! vol08 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 80581354,
+        "filename": "よつばと! vol08 - MKR2PDF.pdf",
+        "sha256": "f6bee9d5deb6717a24eac98e79120262b22be1cec2422ddd9a544efd5a069067"
+      },
+      "pages": 232,
+      "japaneseCharacters": 11718,
+      "resolvedTaps": 11718,
+      "dictionaryMissTaps": 666,
+      "lookupOccurrences": 5095,
+      "dictionaryMissOccurrences": 292
+    },
+    {
+      "filename": "よつばと! vol09 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 84426436,
+        "filename": "よつばと! vol09 - MKR2PDF.pdf",
+        "sha256": "3e62e6c48bc23a540cbfe8d282c17b9118563f8751f70981e14a21d1132a7513"
+      },
+      "pages": 227,
+      "japaneseCharacters": 11837,
+      "resolvedTaps": 11837,
+      "dictionaryMissTaps": 778,
+      "lookupOccurrences": 5181,
+      "dictionaryMissOccurrences": 319
+    },
+    {
+      "filename": "よつばと! vol10 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 82032823,
+        "filename": "よつばと! vol10 - MKR2PDF.pdf",
+        "sha256": "c46630d65a92deacba90aa5b3e86a1441d7655ffa2b9627d128ba3987d315185"
+      },
+      "pages": 227,
+      "japaneseCharacters": 9970,
+      "resolvedTaps": 9970,
+      "dictionaryMissTaps": 649,
+      "lookupOccurrences": 4226,
+      "dictionaryMissOccurrences": 279
+    },
+    {
+      "filename": "よつばと! vol11 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 110795540,
+        "filename": "よつばと! vol11 - MKR2PDF.pdf",
+        "sha256": "b1572e2285577f85a2b5d23a91bc738d006f0b71740be7f9f25682e429d3045f"
+      },
+      "pages": 228,
+      "japaneseCharacters": 9667,
+      "resolvedTaps": 9667,
+      "dictionaryMissTaps": 628,
+      "lookupOccurrences": 4195,
+      "dictionaryMissOccurrences": 273
+    },
+    {
+      "filename": "よつばと! vol12 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 128431220,
+        "filename": "よつばと! vol12 - MKR2PDF.pdf",
+        "sha256": "b20c44671756707019a8b3b864121fb9ed80aca84ee3b520506ac8b81fb7990f"
+      },
+      "pages": 232,
+      "japaneseCharacters": 11425,
+      "resolvedTaps": 11425,
+      "dictionaryMissTaps": 671,
+      "lookupOccurrences": 4917,
+      "dictionaryMissOccurrences": 277
+    },
+    {
+      "filename": "よつばと! vol13 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 76674584,
+        "filename": "よつばと! vol13 - MKR2PDF.pdf",
+        "sha256": "2b445a8af05203615e593baf1c93e0288c7fb0d219e381374c2b019ebb2d5c89"
+      },
+      "pages": 233,
+      "japaneseCharacters": 14772,
+      "resolvedTaps": 14772,
+      "dictionaryMissTaps": 756,
+      "lookupOccurrences": 6412,
+      "dictionaryMissOccurrences": 337
+    },
+    {
+      "filename": "よつばと! vol14 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 75546317,
+        "filename": "よつばと! vol14 - MKR2PDF.pdf",
+        "sha256": "2ced678b91e9e269873a8b0411a6bebd03bc69cc83c33f73435e359679bb9760"
+      },
+      "pages": 244,
+      "japaneseCharacters": 13634,
+      "resolvedTaps": 13634,
+      "dictionaryMissTaps": 587,
+      "lookupOccurrences": 5900,
+      "dictionaryMissOccurrences": 229
+    },
+    {
+      "filename": "よつばと! vol15 - MKR2PDF.pdf",
+      "inputFingerprint": {
+        "byteCount": 66958069,
+        "filename": "よつばと! vol15 - MKR2PDF.pdf",
+        "sha256": "42f1f9b30a16c40957c66272f599ef99110c2cb5886ca1564f8b353fe0618079"
+      },
+      "pages": 260,
+      "japaneseCharacters": 14026,
+      "resolvedTaps": 14026,
+      "dictionaryMissTaps": 368,
+      "lookupOccurrences": 6204,
+      "dictionaryMissOccurrences": 164
+    }
+  ],
+  "remainingStrictFailures": [
+    {
+      "filename": "よつばと! vol04 - MKR2PDF.pdf",
+      "page": 95,
+      "invalidSourceGeometry": 1,
+      "invalidSourceOffsets": [
+        4
+      ],
+      "unresolvedTaps": 0,
+      "unresolvedSourceOffsets": [],
+      "failures": []
+    }
+  ],
+  "validationArtifacts": [
+    {
+      "filename": "audit_manga_corpus.swift",
+      "sha256": "987a134af2ea9a36c2600a6756f28469120f0f88bec4d1ba4172be6ff8755d9e",
+      "byteCount": 25788
+    },
+    {
+      "filename": "check_manga_semantics.swift",
+      "sha256": "d75d2e7eec38113a634848cdc00c3ed50c7594eae06c17795dfe0cfa2db3f55a",
+      "byteCount": 9296
+    },
+    {
+      "filename": "manga-semantic-goldens.json",
+      "sha256": "d01635981b53e45cef515bae1d4310818bc93291e6754d5a87d7b1bf9bcacce7",
+      "byteCount": 59454
+    },
+    {
+      "filename": "combined_validation.swift",
+      "sha256": "5c480cd9549dd6078536e367b1b87684f01ee06836c5bc3b37b551ca10ceaf83",
+      "byteCount": 35603
+    }
+  ],
+  "privateReportFingerprints": [
+    {
+      "filename": "all-volumes-baseline.json",
+      "sha256": "0833bd06ce9cc6d6c14dc640cbe88c17ee0becb778a1c4aad22174253bd35877",
+      "byteCount": 2985529
+    },
+    {
+      "filename": "all-volumes-final8.json",
+      "sha256": "d37a3eeccdd098a419c7f7ff1ce49ef42762142aea15f34195a213915e3527d4",
+      "byteCount": 3247848
+    },
+    {
+      "filename": "semantics-final8.json",
+      "sha256": "bf27e13f6ac07976ef8e6dceae631c6bf374364a4463c7799e40aa31dc225543",
+      "byteCount": 42866
+    },
+    {
+      "filename": "all-volumes-lookups-final8.jsonl",
+      "sha256": "7761939c66f5b378cb004fcfe44dcb9110104a0abbd3015bc10cd39087aee0cb",
+      "byteCount": 30664454
+    },
+    {
+      "filename": "lookup-changes-final8.json",
+      "sha256": "5f87c41505b100cc0c0baa4d31ada181aaf90b7a43490af1db3f25c96db700b7",
+      "byteCount": 18393923
+    },
+    {
+      "filename": "review-changes-final8.json",
+      "sha256": "41f1023373a831d8eea46c37b09b5723f2efd38b205533da911470716a6ca9c6",
+      "byteCount": 251442
+    },
+    {
+      "filename": "final8-preflight-report.json",
+      "sha256": "8d8353c593b1800297cae66dc067c21e162b21b246d453fa6c2f9050e9dfad0a",
+      "byteCount": 12284
+    },
+    {
+      "filename": "final8-preflight-changes.json",
+      "sha256": "17a387415c3dc6bee9942c7f3b9416b45e80a5f435b3feee07166c69c6e90c72",
+      "byteCount": 3811
+    }
+  ],
+  "limitations": [
+    "Dictionary hits and lookup occurrence counts do not measure semantic accuracy. Every visible word has not been independently labeled.",
+    "Only characters in the embedded text layer supply tap targets. Missing, invisible, or incorrect OCR text requires separate visual review and correction.",
+    "Known zero-width source geometry remains a strict audit failure.",
+    "The before/after service timings were collected on a shared macOS machine with concurrent development work. They are not controlled benchmarks or physical-iPhone latency measurements.",
+    "Names, dialect, sound effects, ambiguous senses, and source corruption remain possible causes of incorrect or missing definitions."
+  ],
+  "timingComparison": "Descriptive only: both executables used -O -whole-module-optimization -num-threads 2 -parse-as-library, but the validation harness changed and shared-machine load was uncontrolled. No measured speedup claim.",
+  "reviewFollowup": {
+    "priorRun": "final5",
+    "finalRun": "final8",
+    "comparisonToPriorRun": {
+      "baselineOccurrences": 76919,
+      "candidateOccurrences": 77027,
+      "introducedSelections": 266,
+      "removedSelections": 158,
+      "changedLookupsAtSamePositions": 0,
+      "baselineWithoutDefinition": 4601,
+      "candidateWithoutDefinition": 4603
+    },
+    "preflightPages": {
+      "volume": 1,
+      "pages": [
+        32,
+        40,
+        79,
+        109,
+        114,
+        148,
+        157,
+        213,
+        218
+      ]
+    },
+    "preflightJapaneseCharacters": 544,
+    "preflightResolvedTaps": 544,
+    "preflightInvariantFailures": 0,
+    "reviewScope": "All changed volume 1 selections were inspected as text differences. Targeted examples were checked against rendered pages. Other corpus words have not all been independently labeled."
+  }
+}

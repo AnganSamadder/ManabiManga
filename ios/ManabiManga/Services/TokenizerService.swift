@@ -158,6 +158,7 @@ final class TokenizerServiceImpl: TokenizerService {
             let candidates = await dictionary.lexicalCandidates(in: text)
             guard Task.isCancelled == false else { return nil }
             segments = segment(text, candidates: candidates, lineBreaks: run.lineBreaks, hardBoundaries: run.hardBoundaries)
+
             // The page may have been evicted while dictionary work was suspended.
             if pages[key]?.rotation == index.rotation, pages[key]?.cropBox == index.cropBox {
                 pages[key]?.segments[hit.0] = segments
@@ -246,7 +247,9 @@ final class TokenizerServiceImpl: TokenizerService {
 
         // Source extraction can interleave ruby with body text. Build reading lines
         // spatially, retaining each glyph's independent source range.
-        let separators = excludedBounds.map { $0.applying(layoutTransform) }
+        // PDFKit may insert source spaces between individually drawn Japanese
+        // glyphs. Only printed punctuation interrupts a spatial reading line.
+        let separators = delimiters.map(\.layoutBounds)
         // A rotated page may contain either upright or sideways source text.
         // Keep each run in one directed axis rather than reversing midway.
         let directions: [Direction] = [.right, .down, .left, .up]
@@ -325,6 +328,7 @@ final class TokenizerServiceImpl: TokenizerService {
             }
             if line.isEmpty == false { runs.append(Run(glyphs: line)) }
         }
+
         let ink = PageInk(page: page)
         runs = contextualRuns(runs, delimiters: delimiters, unreadable: unreadableGlyphs, ink: ink)
         return IndexedPage(page: page, rotation: rotation, cropBox: cropBox, runs: runs, excludedBounds: excludedBounds, ink: ink)
@@ -604,6 +608,7 @@ final class TokenizerServiceImpl: TokenizerService {
                                                    result: result, priority: noun.priority, isInflected: true, isExpression: noun.isExpression))
             }
         }
+
         let length = text.utf16.count
         var boundaries = Set([0, length] + native.flatMap { [$0.location, NSMaxRange($0)] })
         let sentenceParticles: Set<String> = ["よ", "ね", "な", "さ", "ぞ", "ぜ", "わ"]
@@ -613,6 +618,9 @@ final class TokenizerServiceImpl: TokenizerService {
         }
         func isVerb(_ candidate: LexicalCandidate) -> Bool {
             candidate.result.glosses.contains { $0.partOfSpeech.contains(where: { $0.contains("verb") }) }
+        }
+        func isIAdjective(_ candidate: LexicalCandidate) -> Bool {
+            candidate.result.glosses.contains { $0.partOfSpeech.contains("い-adjective") }
         }
         // Native tokenization can put a verb ending and final particle in one
         // token (てよー). A validated verb ending may split that token before
@@ -655,6 +663,60 @@ final class TokenizerServiceImpl: TokenizerService {
                    }) {
                     continue
                 }
+                let visible = ns.substring(with: candidate.range)
+                let grammarExpression = ["かもしれない", "かも知れない", "かもしれません"].contains(visible)
+
+                let nativePrefix = native.first(where: { $0.location == start })
+                let beginsWithParticle = nativePrefix.map {
+                    particles.contains(ns.substring(with: $0)) || ["から", "かも"].contains(ns.substring(with: $0))
+                } ?? false
+                let crossedBreaks = lineBreaks.filter { $0 > start && $0 < end }
+                if !crossedBreaks.isEmpty {
+                    // A physical wrap needs stronger evidence than a shared
+                    // reading. Never invent チャンジャ from ちゃん + じゃ.
+                    guard !candidate.isScriptFallback else { continue }
+                    // Exact kana spelling alone cannot justify swallowing a
+                    // standalone particle: 他には / ないかな is not はないか.
+                    if beginsWithParticle && !grammarExpression { continue }
+                    if candidate.isInflected {
+                        // Ending-only joins offer little evidence: から + きました
+                        // can otherwise be reverse-conjugated into 辛い (spicy).
+                        // Require lexical stem characters on both sides of a wrap.
+                        let sharedPrefix = [candidate.result.word, candidate.result.reading].map { root in
+                            zip(visible, root).prefix(while: { $0 == $1 }).reduce(0) { $0 + String($1.0).utf16.count }
+                        }.max() ?? 0
+                        guard crossedBreaks.allSatisfy({ $0 - start < sharedPrefix }) else { continue }
+                    } else if candidate.result.word != visible { continue }
+                }
+                if candidate.isScriptFallback,
+                   let prefix = native.first(where: { $0.location == start }), NSMaxRange(prefix) < end,
+                   candidates.contains(where: { $0.range == prefix && !$0.isScriptFallback
+                       && ([$0.result] + $0.result.alternatives).contains(where: { $0.glosses.contains { $0.partOfSpeech.contains("interjection") } }) }),
+                   candidates.contains(where: { $0.range.location == NSMaxRange(prefix) && NSMaxRange($0.range) == end
+                       && !$0.isScriptFallback && !$0.isInflected && $0.range.length >= 2 }) {
+                    // あ + うち are independently valid native words. A script
+                    // conversion must not merge them into アウチ ("ouch").
+                    continue
+                }
+                // Reverse conjugation and adjective reading matches must preserve
+                // an independently recognized particle plus following predicate.
+                // 今日 + は + いい must not become 廃位 (はいい).
+                if !grammarExpression,
+                   candidate.isInflected || (!candidate.isScriptFallback && candidate.result.word != visible),
+                   beginsWithParticle, let prefix = nativePrefix,
+                   candidates.contains(where: { $0.range.location == NSMaxRange(prefix)
+                       && NSMaxRange($0.range) == end && !$0.isScriptFallback
+                       && (candidate.isInflected ? isVerb($0) : isIAdjective($0)) }) { continue }
+                // Reading-only nouns must not consume a final native particle
+                // after a known word: ない + か is not 内科 (ないか).
+                // This does not strip verb endings or exact native spellings.
+                if !candidate.isInflected, !candidate.isScriptFallback, !native.contains(candidate.range),
+                   candidate.result.word != visible,
+                   let suffix = native.first(where: { NSMaxRange($0) == end && $0.location > start }),
+                   particles.contains(ns.substring(with: suffix)),
+                   candidates.contains(where: { $0.range.location == start
+                       && NSMaxRange($0.range) == suffix.location && $0.range.length >= 2
+                       && !$0.isScriptFallback && isIAdjective($0) }) { continue }
                 if candidate.isInflected {
                     let absorbsParticle = candidates.contains { shorter in
                         let shorterEnd = NSMaxRange(shorter.range)
@@ -663,11 +725,20 @@ final class TokenizerServiceImpl: TokenizerService {
                     }
                     if absorbsParticle { continue }
                 }
+                // With no surrounding sentence, a complete validated lexical
+                // entry is stronger evidence than an OS-dependent native split
+                // of its final kana as a particle (おんだんか, なんで, なにか).
+                let standaloneLexeme = start == 0 && end == length && !candidate.isInflected
+                    && !candidate.isScriptFallback && candidate.result.glosses.contains {
+                        $0.partOfSpeech.contains(where: { ["noun", "adverb", "pn", "interjection"].contains($0) })
+                    }
                 let crossed = native.filter { $0.location > start && $0.location < end }
                 let particleCrossings = crossed.filter {
                     NSMaxRange($0) <= end && particles.contains(ns.substring(with: $0))
                 }.count
-                let visible = ns.substring(with: candidate.range)
+                // In a longer sentence 今日 + は is a date and topic marker.
+                // The standalone greeting remains available for 今日は alone.
+                if visible == "今日は", text != visible, candidate.result.reading == "こんにちは" { continue }
                 let hasVerbInterpretation = candidates.contains { $0.range == candidate.range && $0.isInflected && isVerb($0) }
                 let kanaReadingHomograph = candidate.isInflected == false && candidate.result.word != visible
                     && visible.unicodeScalars.allSatisfy { (0x3040...0x30FF).contains($0.value) }
@@ -676,10 +747,10 @@ final class TokenizerServiceImpl: TokenizerService {
                     $0.partOfSpeech.contains("aux-v") || $0.partOfSpeech.contains("auxiliary verb")
                 }
                 let cost = 2.5 + Double(crossed.count) * 0.65
-                    + Double(particleCrossings) * 3
+                    + (grammarExpression || standaloneLexeme ? 0 : Double(particleCrossings) * 3)
                     + (candidate.isInflected ? 0.25 : 0)
                     + (kanaReadingHomograph ? 0.75 : 0)
-                    + (candidate.isExpression ? 5 : 0)
+                    + (candidate.isExpression && !grammarExpression ? 5 : 0)
                     + (isAuxiliary ? 1.0 : 0)
                     - min(Double(candidate.priority), 100) * 0.008
                 var resolved = candidate.result
@@ -701,6 +772,31 @@ final class TokenizerServiceImpl: TokenizerService {
                     var alternative = entry
                     alternative.alternatives = []
                     return alternative
+                }
+                // A native grammar boundary is evidence for a particle or
+                // determiner, not an unrelated noun sharing its kana reading.
+                let preferredPOS: String?
+                if native.contains(candidate.range), particles.contains(visible) || ["から", "かも", "ぞ", "ぜ"].contains(visible) {
+                    preferredPOS = "particle"
+                } else if ["この", "その", "あの", "どの"].contains(visible), end < length {
+                    preferredPOS = "adj-pn"
+                } else if ["これ", "それ", "あれ", "どれ", "ここ", "そこ", "あそこ", "どこ"].contains(visible), native.contains(candidate.range) {
+                    preferredPOS = "pn"
+                } else if ["あ", "はい", "うん", "ううん", "いいえ", "ええ"].contains(visible), native.contains(candidate.range) {
+                    preferredPOS = "interjection"
+                } else if ["きのう", "きょう", "あした"].contains(visible), native.contains(candidate.range) {
+                    preferredPOS = "adverb"
+                } else if visible == "人", native.contains(candidate.range) {
+                    preferredPOS = "noun"
+                } else { preferredPOS = nil }
+                if let preferredPOS, let preferred = ([resolved] + resolved.alternatives).first(where: { entry in
+                    entry.glosses.contains { $0.partOfSpeech.contains(preferredPOS) }
+                }), preferred.entryID != resolved.entryID {
+                    let alternatives = [resolved] + resolved.alternatives.filter { $0.entryID != preferred.entryID }
+                    resolved = preferred
+                    resolved.alternatives = alternatives.map { entry in
+                        var result = entry; result.alternatives = []; return result
+                    }
                 }
                 edges.append((Segment(range: candidate.range, result: resolved), max(0.5, cost)))
             }
@@ -753,7 +849,9 @@ final class TokenizerServiceImpl: TokenizerService {
             let sourceRuby = fragment.flatMap(\.annotations).reduce(CGRect.null) { $0.union($1.bounds) }
             let drawnBody = ink?.tightBounds(in: body) ?? body
             var visual = drawnBody.union(sourceRuby)
-            if sourceRuby.isNull, fragment.contains(where: { Self.containsKanji($0.text) }),
+            // Some PDFs embed only part of a reading. Keep the known source
+            // ruby and also cover printed ruby on the unannotated body glyphs.
+            if fragment.contains(where: { Self.containsKanji($0.text) && $0.annotations.isEmpty }),
                let drawnRuby = ink?.smallAnnotationBounds(beside: body, glyphs: fragment, direction: fragment[0].sourceDirection) {
                 visual = visual.union(drawnRuby)
             }
@@ -762,7 +860,13 @@ final class TokenizerServiceImpl: TokenizerService {
         let hasCompleteRuby = glyphs.filter { Self.containsKanji($0.text) }.allSatisfy { !$0.annotations.isEmpty }
         let annotations = glyphs.flatMap(\.annotations)
         let reading = hasCompleteRuby && !annotations.isEmpty
-            ? glyphs.map { $0.annotations.isEmpty ? $0.text : $0.annotations.map(\.text).joined() }.joined() : ""
+            ? glyphs.map { glyph in
+                glyph.annotations.isEmpty ? glyph.text : glyph.annotations.sorted {
+                    let a = Self.readingCoordinates(Run(glyphs: [$0]), direction: glyph.sourceDirection)
+                    let b = Self.readingCoordinates(Run(glyphs: [$1]), direction: glyph.sourceDirection)
+                    return a.along == b.along ? $0.range.location < $1.range.location : a.along < b.along
+                }.map(\.text).joined()
+            }.joined() : ""
         return TokenizedWord(surface: surface, lemma: result?.word, bounds: selection.bounds(for: page),
                              selection: selection, dictionaryResult: result, sourceRanges: ranges,
                              highlightBounds: visualBounds, annotationReading: reading.isEmpty ? nil : reading, context: context,

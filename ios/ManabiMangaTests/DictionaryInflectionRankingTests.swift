@@ -33,9 +33,9 @@ struct DictionaryInflectionRankingTests {
         let forms = JapaneseDeinflector.forms(for: "ぬれてる")
         let wet = try #require(forms.first { $0.term == "ぬれる" && $0.partsOfSpeech.contains("v1") })
         let paint = try #require(forms.first { $0.term == "ぬる" && $0.partsOfSpeech.contains("v5r") })
-        #expect(wet.ruleCount == 2)
-        #expect(paint.ruleCount == 3)
-        #expect(forms.allSatisfy { (1...4).contains($0.ruleCount) })
+        #expect(wet.steps == 2)
+        #expect(paint.steps == 3)
+        #expect(forms.allSatisfy { (1...4).contains($0.steps) })
     }
 
     @Test(arguments: [

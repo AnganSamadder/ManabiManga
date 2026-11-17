@@ -1,7 +1,7 @@
 {
   "pageNumbering": "one-based PDF pages",
   "sourceRangeNumbering": "zero-based UTF-16",
-  "scope": "Visually reviewed words across five Yotsuba volumes, including reported page 36 regressions; exact source ranges, readings, contextual senses, and a cautious name hint without a guessed reading",
+  "scope": "Visually reviewed Yotsuba words; exact source ranges, readings, contextual senses, bubble segmentation, and cautious name hints without guessed readings",
   "documents": [
     {
       "filename": "よつばと! vol01 - MKR2PDF.pdf",
@@ -735,6 +735,950 @@
           "reading": "おもう",
           "glossContains": "to think",
           "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "ありがとう",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "headwords": [
+            "ありがとう"
+          ],
+          "reading": "ありがとう",
+          "glossContains": "thank you",
+          "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "それ",
+          "sourceRanges": [
+            [
+              104,
+              1
+            ],
+            [
+              106,
+              1
+            ]
+          ],
+          "headwords": [
+            "それ",
+            "其れ"
+          ],
+          "reading": "それ",
+          "glossContains": "that",
+          "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "その",
+          "sourceRanges": [
+            [
+              108,
+              1
+            ],
+            [
+              110,
+              1
+            ]
+          ],
+          "headwords": [
+            "その",
+            "其の"
+          ],
+          "reading": "その",
+          "glossContains": "that",
+          "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "出かけます",
+          "sourceRanges": [
+            [
+              124,
+              1
+            ],
+            [
+              126,
+              1
+            ],
+            [
+              128,
+              1
+            ],
+            [
+              130,
+              1
+            ],
+            [
+              132,
+              1
+            ]
+          ],
+          "headwords": [
+            "出かける"
+          ],
+          "reading": "でかける",
+          "glossContains": "go out",
+          "requirePrimary": true
+        },
+        {
+          "page": 24,
+          "surface": "捜して",
+          "sourceRanges": [
+            [
+              200,
+              1
+            ],
+            [
+              202,
+              1
+            ],
+            [
+              204,
+              1
+            ]
+          ],
+          "headwords": [
+            "捜す"
+          ],
+          "reading": "さがす",
+          "glossContains": "search",
+          "requirePrimary": true
+        },
+        {
+          "page": 54,
+          "surface": "これ",
+          "sourceRanges": [
+            [
+              142,
+              1
+            ],
+            [
+              144,
+              1
+            ]
+          ],
+          "headwords": [
+            "これ",
+            "此れ"
+          ],
+          "reading": "これ",
+          "glossContains": "this",
+          "requirePrimary": true
+        },
+        {
+          "page": 54,
+          "surface": "今日",
+          "sourceRanges": [
+            [
+              118,
+              1
+            ],
+            [
+              120,
+              1
+            ]
+          ],
+          "headwords": [
+            "今日"
+          ],
+          "reading": "きょう",
+          "glossContains": "today",
+          "requirePrimary": true
+        },
+        {
+          "page": 54,
+          "surface": "家",
+          "sourceRanges": [
+            [
+              102,
+              1
+            ]
+          ],
+          "headwords": [
+            "家"
+          ],
+          "reading": "いえ",
+          "glossContains": "house",
+          "requirePrimary": true
+        },
+        {
+          "page": 54,
+          "surface": "住む",
+          "sourceRanges": [
+            [
+              114,
+              1
+            ],
+            [
+              116,
+              1
+            ]
+          ],
+          "headwords": [
+            "住む"
+          ],
+          "reading": "すむ",
+          "glossContains": "live",
+          "requirePrimary": true
+        },
+        {
+          "page": 54,
+          "surface": "見ろ",
+          "sourceRanges": [
+            [
+              130,
+              1
+            ],
+            [
+              132,
+              1
+            ]
+          ],
+          "headwords": [
+            "見る"
+          ],
+          "reading": "みる",
+          "glossContains": "see",
+          "requirePrimary": true
+        },
+        {
+          "page": 64,
+          "surface": "うん",
+          "sourceRanges": [
+            [
+              220,
+              1
+            ],
+            [
+              222,
+              1
+            ]
+          ],
+          "headwords": [
+            "うん"
+          ],
+          "reading": "うん",
+          "glossContains": "yes",
+          "requirePrimary": true
+        },
+        {
+          "page": 64,
+          "surface": "うん",
+          "sourceRanges": [
+            [
+              258,
+              1
+            ],
+            [
+              260,
+              1
+            ]
+          ],
+          "headwords": [
+            "うん"
+          ],
+          "reading": "うん",
+          "glossContains": "yes",
+          "requirePrimary": true
+        },
+        {
+          "page": 64,
+          "surface": "きのう",
+          "sourceRanges": [
+            [
+              152,
+              1
+            ],
+            [
+              154,
+              1
+            ],
+            [
+              156,
+              1
+            ]
+          ],
+          "headwords": [
+            "昨日"
+          ],
+          "reading": "きのう",
+          "glossContains": "yesterday",
+          "requirePrimary": true
+        },
+        {
+          "page": 64,
+          "surface": "今日",
+          "sourceRanges": [
+            [
+              112,
+              1
+            ],
+            [
+              114,
+              1
+            ]
+          ],
+          "headwords": [
+            "今日"
+          ],
+          "reading": "きょう",
+          "glossContains": "today",
+          "requirePrimary": true
+        },
+        {
+          "page": 64,
+          "surface": "牛乳",
+          "sourceRanges": [
+            [
+              174,
+              1
+            ],
+            [
+              176,
+              1
+            ]
+          ],
+          "headwords": [
+            "牛乳"
+          ],
+          "reading": "ぎゅうにゅう",
+          "glossContains": "milk",
+          "requirePrimary": true
+        },
+        {
+          "page": 64,
+          "surface": "会ったら",
+          "sourceRanges": [
+            [
+              212,
+              1
+            ],
+            [
+              214,
+              1
+            ],
+            [
+              216,
+              1
+            ],
+            [
+              218,
+              1
+            ]
+          ],
+          "headwords": [
+            "会う"
+          ],
+          "reading": "あう",
+          "glossContains": "meet",
+          "requirePrimary": true
+        },
+        {
+          "page": 64,
+          "surface": "人",
+          "sourceRanges": [
+            [
+              208,
+              1
+            ]
+          ],
+          "headwords": [
+            "人"
+          ],
+          "reading": "ひと",
+          "glossContains": "person",
+          "requirePrimary": true
+        },
+        {
+          "page": 78,
+          "surface": "これ",
+          "sourceRanges": [
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "headwords": [
+            "これ",
+            "此れ"
+          ],
+          "reading": "これ",
+          "glossContains": "this",
+          "requirePrimary": true
+        },
+        {
+          "page": 78,
+          "surface": "はい",
+          "sourceRanges": [
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ]
+          ],
+          "headwords": [
+            "はい"
+          ],
+          "reading": "はい",
+          "glossContains": "yes",
+          "requirePrimary": true
+        },
+        {
+          "page": 78,
+          "surface": "おして",
+          "sourceRanges": [
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ],
+            [
+              14,
+              1
+            ]
+          ],
+          "headwords": [
+            "押す"
+          ],
+          "reading": "おす",
+          "glossContains": "push",
+          "requirePrimary": true
+        },
+        {
+          "page": 78,
+          "surface": "おして",
+          "sourceRanges": [
+            [
+              36,
+              1
+            ],
+            [
+              38,
+              1
+            ],
+            [
+              40,
+              1
+            ]
+          ],
+          "headwords": [
+            "押す"
+          ],
+          "reading": "おす",
+          "glossContains": "push",
+          "requirePrimary": true
+        },
+        {
+          "page": 78,
+          "surface": "人",
+          "sourceRanges": [
+            [
+              64,
+              1
+            ]
+          ],
+          "headwords": [
+            "人"
+          ],
+          "reading": "ひと",
+          "glossContains": "person",
+          "requirePrimary": true
+        },
+        {
+          "page": 42,
+          "surface": "ついていっちゃ",
+          "sourceRanges": [
+            [
+              166,
+              1
+            ],
+            [
+              168,
+              1
+            ],
+            [
+              170,
+              1
+            ],
+            [
+              128,
+              1
+            ],
+            [
+              130,
+              1
+            ],
+            [
+              132,
+              1
+            ],
+            [
+              134,
+              1
+            ]
+          ],
+          "headwords": [
+            "ついていく",
+            "付いていく",
+            "付いて行く"
+          ],
+          "reading": "ついていく",
+          "glossContains": "follow",
+          "requirePrimary": true
+        },
+        {
+          "page": 42,
+          "surface": "かもしれない",
+          "sourceRanges": [
+            [
+              190,
+              1
+            ],
+            [
+              192,
+              1
+            ],
+            [
+              144,
+              1
+            ],
+            [
+              146,
+              1
+            ],
+            [
+              148,
+              1
+            ],
+            [
+              150,
+              1
+            ]
+          ],
+          "headwords": [
+            "かもしれない"
+          ],
+          "reading": "かもしれない",
+          "glossContains": "may",
+          "requirePrimary": true
+        },
+        {
+          "page": 42,
+          "surface": "人",
+          "sourceRanges": [
+            [
+              162,
+              1
+            ]
+          ],
+          "headwords": [
+            "人"
+          ],
+          "reading": "ひと",
+          "glossContains": "person",
+          "requirePrimary": true
+        },
+        {
+          "page": 42,
+          "surface": "人",
+          "sourceRanges": [
+            [
+              188,
+              1
+            ]
+          ],
+          "headwords": [
+            "人"
+          ],
+          "reading": "ひと",
+          "glossContains": "person",
+          "requirePrimary": true
+        },
+        {
+          "page": 42,
+          "surface": "人",
+          "sourceRanges": [
+            [
+              198,
+              1
+            ]
+          ],
+          "headwords": [
+            "人"
+          ],
+          "reading": "ひと",
+          "glossContains": "person",
+          "requirePrimary": true
+        },
+        {
+          "page": 42,
+          "surface": "その",
+          "sourceRanges": [
+            [
+              194,
+              1
+            ],
+            [
+              196,
+              1
+            ]
+          ],
+          "headwords": [
+            "その",
+            "其の"
+          ],
+          "reading": "その",
+          "glossContains": "that",
+          "requirePrimary": true
+        },
+        {
+          "page": 42,
+          "surface": "は",
+          "sourceRanges": [
+            [
+              200,
+              1
+            ]
+          ],
+          "headwords": [
+            "は"
+          ],
+          "reading": "は",
+          "glossContains": "topic",
+          "requirePrimary": true
+        },
+        {
+          "page": 52,
+          "surface": "あ",
+          "sourceRanges": [
+            [
+              36,
+              1
+            ]
+          ],
+          "headwords": [
+            "あ"
+          ],
+          "reading": "あ",
+          "glossContains": "ah",
+          "requirePrimary": true
+        },
+        {
+          "page": 52,
+          "surface": "うち",
+          "sourceRanges": [
+            [
+              38,
+              1
+            ],
+            [
+              40,
+              1
+            ]
+          ],
+          "headwords": [
+            "家",
+            "内",
+            "うち"
+          ],
+          "reading": "うち",
+          "glossContains": "family",
+          "requirePrimary": true
+        },
+        {
+          "page": 17,
+          "surface": "から",
+          "sourceRanges": [
+            [
+              42,
+              1
+            ],
+            [
+              44,
+              1
+            ]
+          ],
+          "headwords": [
+            "から"
+          ],
+          "reading": "から",
+          "glossContains": "because",
+          "requirePrimary": true
+        },
+        {
+          "page": 18,
+          "surface": "いい",
+          "sourceRanges": [
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "headwords": [
+            "いい",
+            "良い"
+          ],
+          "reading": "いい",
+          "glossContains": "good",
+          "requirePrimary": true
+        },
+        {
+          "page": 99,
+          "surface": "でて",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ]
+          ],
+          "headwords": [
+            "出る"
+          ],
+          "reading": "でる",
+          "glossContains": "come out",
+          "requirePrimary": true
+        },
+        {
+          "page": 101,
+          "surface": "ちゃん",
+          "sourceRanges": [
+            [
+              90,
+              1
+            ],
+            [
+              92,
+              1
+            ],
+            [
+              94,
+              1
+            ]
+          ],
+          "headwords": [
+            "ちゃん"
+          ],
+          "reading": "ちゃん",
+          "glossContains": "suffix",
+          "requirePrimary": true
+        },
+        {
+          "page": 110,
+          "surface": "いい",
+          "sourceRanges": [
+            [
+              232,
+              1
+            ],
+            [
+              234,
+              1
+            ]
+          ],
+          "headwords": [
+            "いい",
+            "良い"
+          ],
+          "reading": "いい",
+          "glossContains": "good",
+          "requirePrimary": true
+        },
+        {
+          "page": 110,
+          "surface": "は",
+          "sourceRanges": [
+            [
+              262,
+              1
+            ]
+          ],
+          "headwords": [
+            "は"
+          ],
+          "reading": "は",
+          "glossContains": "topic",
+          "requirePrimary": true
+        },
+        {
+          "page": 126,
+          "surface": "ちゃん",
+          "sourceRanges": [
+            [
+              42,
+              1
+            ],
+            [
+              44,
+              1
+            ],
+            [
+              46,
+              1
+            ]
+          ],
+          "headwords": [
+            "ちゃん"
+          ],
+          "reading": "ちゃん",
+          "glossContains": "suffix",
+          "requirePrimary": true
+        },
+        {
+          "page": 157,
+          "surface": "は",
+          "sourceRanges": [
+            [
+              14,
+              1
+            ]
+          ],
+          "headwords": [
+            "は"
+          ],
+          "reading": "は",
+          "glossContains": "topic",
+          "requirePrimary": true
+        },
+        {
+          "page": 89,
+          "surface": "なっちゃった",
+          "sourceRanges": [
+            [
+              152,
+              1
+            ],
+            [
+              154,
+              1
+            ],
+            [
+              156,
+              1
+            ],
+            [
+              158,
+              1
+            ],
+            [
+              160,
+              1
+            ],
+            [
+              162,
+              1
+            ]
+          ],
+          "headwords": [
+            "成る",
+            "なる"
+          ],
+          "reading": "なる",
+          "glossContains": "become",
+          "requirePrimary": true
+        },
+        {
+          "page": 109,
+          "surface": "おんだんか",
+          "sourceRanges": [
+            [
+              42,
+              1
+            ],
+            [
+              44,
+              1
+            ],
+            [
+              46,
+              1
+            ],
+            [
+              48,
+              1
+            ],
+            [
+              50,
+              1
+            ]
+          ],
+          "headwords": [
+            "温暖化"
+          ],
+          "reading": "おんだんか",
+          "glossContains": "(global) warming",
+          "requirePrimary": true
+        },
+        {
+          "page": 114,
+          "surface": "おんだんか",
+          "sourceRanges": [
+            [
+              20,
+              1
+            ],
+            [
+              22,
+              1
+            ],
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ]
+          ],
+          "headwords": [
+            "温暖化"
+          ],
+          "reading": "おんだんか",
+          "glossContains": "(global) warming",
+          "requirePrimary": true
         }
       ]
     },
@@ -1423,6 +2367,26 @@
           "headwords": [
             "小さい"
           ]
+        },
+        {
+          "page": 90,
+          "surface": "うん",
+          "sourceRanges": [
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ]
+          ],
+          "headwords": [
+            "うん"
+          ],
+          "reading": "うん",
+          "glossContains": "yes",
+          "requirePrimary": true
         }
       ]
     },
@@ -1548,6 +2512,54 @@
           "headwords": [
             "海"
           ],
+          "requirePrimary": true
+        },
+        {
+          "page": 166,
+          "surface": "から",
+          "sourceRanges": [
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ]
+          ],
+          "headwords": [
+            "から"
+          ],
+          "reading": "から",
+          "glossContains": "from",
+          "requirePrimary": true
+        },
+        {
+          "page": 166,
+          "surface": "きました",
+          "sourceRanges": [
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ],
+            [
+              10,
+              1
+            ]
+          ],
+          "headwords": [
+            "来る"
+          ],
+          "reading": "くる",
+          "glossContains": "come",
           "requirePrimary": true
         }
       ]
@@ -1996,6 +3008,26 @@
           "headwords": [
             "しっかり"
           ]
+        },
+        {
+          "page": 110,
+          "surface": "いい",
+          "sourceRanges": [
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ]
+          ],
+          "headwords": [
+            "いい"
+          ],
+          "reading": "いい",
+          "glossContains": "good",
+          "requirePrimary": true
         }
       ]
     },
@@ -3089,6 +4121,49 @@
           ],
           "reading": "おかえり",
           "glossContains": "welcome home",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol14 - MKR2PDF.pdf",
+      "sha256": "2ced678b91e9e269873a8b0411a6bebd03bc69cc83c33f73435e359679bb9760",
+      "goldens": [
+        {
+          "page": 118,
+          "surface": "は",
+          "sourceRanges": [
+            [
+              12,
+              1
+            ]
+          ],
+          "headwords": [
+            "は"
+          ],
+          "reading": "は",
+          "glossContains": "topic",
+          "requirePrimary": true
+        },
+        {
+          "page": 118,
+          "surface": "ない",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ]
+          ],
+          "headwords": [
+            "無い",
+            "ない"
+          ],
+          "reading": "ない",
+          "glossContains": "not",
           "requirePrimary": true
         }
       ]

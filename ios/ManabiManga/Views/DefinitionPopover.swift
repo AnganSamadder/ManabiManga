@@ -30,7 +30,7 @@ struct DefinitionPopoverContainer: View {
                                 .font(.system(size: fontSize.baseFontSize))
                                 .foregroundStyle(.secondary)
                         }
-                        if result.alternatives.isEmpty, !result.reading.isEmpty && result.reading != result.word {
+                        if !result.reading.isEmpty && result.reading != (surface ?? result.word) {
                             Text(result.reading)
                                 .font(.system(size: fontSize.baseFontSize))
                                 .foregroundStyle(.secondary)
@@ -40,6 +40,12 @@ struct DefinitionPopoverContainer: View {
                                 .font(.system(size: fontSize.baseFontSize, weight: .semibold))
                                 .foregroundStyle(.secondary)
                                 .accessibilityIdentifier("definition.possible-meanings")
+                        }
+                        ForEach(result.grammarNotes, id: \.self) { note in
+                            Text(note)
+                                .font(.system(size: fontSize.baseFontSize * 0.85))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 8)

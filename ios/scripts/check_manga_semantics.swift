@@ -184,6 +184,11 @@ private struct SemanticCheck {
         guard !expected.isEmpty, selected.subtracting(whitespace) == expected else {
             return ["PDFSelection source positions differ from intended body ranges"]
         }
+        let extractionOrder = word.sourceRanges.sorted { $0.location < $1.location }
+            .map { source.substring(with: $0) }.joined()
+        guard normalized(word.selection.string ?? "") == normalized(extractionOrder) else {
+            return ["PDFSelection text differs from extraction-order source text"]
+        }
         return []
     }
 }

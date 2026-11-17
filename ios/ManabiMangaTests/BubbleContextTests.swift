@@ -102,6 +102,37 @@ struct BubbleContextTests {
         #expect(!word.annotationBounds.isEmpty)
     }
 
+    @Test func mixedEmbeddedAndRasterRubyBothRemainHighlighted() async throws {
+        let pdf = try bubble(ruby: true, partialRuby: true, rasterRuby: true)
+        let page = try #require(pdf.page(at: 0))
+        let source = try #require(page.string) as NSString
+        let bounds = try #require(page.selection(for: source.range(of: "恵"))).bounds(for: page)
+        let word = try #require(await TokenizerServiceImpl().tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
+        #expect(word.surface == "恵那")
+        #expect(word.annotationReading == nil)
+        #expect(word.highlightBounds.contains { $0.contains(CGPoint(x: 254, y: 700 - 143)) })
+    }
+
+    @Test func sourceRubyFollowsGeometryRatherThanDrawingOrder() async throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700)).pdfData { renderer in
+            renderer.beginPage()
+            for (index, glyph) in "あ山田".enumerated() {
+                (String(glyph) as NSString).draw(at: CGPoint(x: 220, y: 80 + index * 28), withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
+            }
+            // Reverse the two kana attached to 山 in PDF drawing order.
+            for (glyph, y) in [("ま", 121), ("や", 108), ("だ", 136)] {
+                (glyph as NSString).draw(at: CGPoint(x: 249, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 10)])
+            }
+        }
+        let pdf = try #require(PDFDocument(data: data))
+        let page = try #require(pdf.page(at: 0))
+        let source = try #require(page.string) as NSString
+        let bounds = try #require(page.selection(for: source.range(of: "山"))).bounds(for: page)
+        let word = try #require(await TokenizerServiceImpl().tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
+        #expect(word.surface == "山田")
+        #expect(word.annotationReading == "やまだ")
+    }
+
     @Test func rubyCenterWinsOverAnOverlappingPunctuationBox() async throws {
         let pdf = try bubble(ruby: true, overlappingPunctuation: true)
         let page = try #require(pdf.page(at: 0))
@@ -299,7 +330,7 @@ struct BubbleContextTests {
         }
     }
 
-    private func bubble(ruby: Bool = false, partialRuby: Bool = false, overlappingPunctuation: Bool = false) throws -> PDFDocument {
+    private func bubble(ruby: Bool = false, partialRuby: Bool = false, rasterRuby: Bool = false, overlappingPunctuation: Bool = false) throws -> PDFDocument {
         let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700)).pdfData { renderer in
             renderer.beginPage()
             for (text, x) in [("あ恵那", CGFloat(220)), ("いいとこにきた", CGFloat(185))] {
@@ -312,6 +343,12 @@ struct BubbleContextTests {
                     if partialRuby && i > 0 { break }
                     (String(glyph) as NSString).draw(at: CGPoint(x: 249, y: 108 + CGFloat(i) * 28), withAttributes: [.font: UIFont.systemFont(ofSize: 10)])
                 }
+            }
+            if rasterRuby {
+                let image = UIGraphicsImageRenderer(size: CGSize(width: 14, height: 15)).image { _ in
+                    ("な" as NSString).draw(at: .zero, withAttributes: [.font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor.black])
+                }
+                image.draw(at: CGPoint(x: 249, y: 136))
             }
             if overlappingPunctuation {
                 ("。" as NSString).draw(at: CGPoint(x: 248, y: 112), withAttributes: [.font: UIFont.systemFont(ofSize: 10)])

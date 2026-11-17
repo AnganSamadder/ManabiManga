@@ -18,6 +18,7 @@ struct DictionaryResult: Sendable {
     var alternatives: [DictionaryResult] = []
     var status: DictionaryStatus = .found
     var entryID: Int? = nil
+    var grammarNotes: [String] = []
 }
 
 struct Gloss: Sendable {
@@ -100,6 +101,7 @@ struct LexicalCandidate: Sendable {
     let priority: Int
     let isInflected: Bool
     let isExpression: Bool
+    var isScriptFallback = false
 }
 
 /// The SQLite connection, prepared statement and caches are owned by this actor.
@@ -183,7 +185,8 @@ actor DictionaryServiceImpl: DictionaryService {
                         let loanword = resolveHiraganaLoanword(normalized)
                         if let result = combine(loanword), let first = loanword.first {
                             candidates.append(LexicalCandidate(range: range, result: result,
-                                priority: first.priority, isInflected: false, isExpression: first.isExpression))
+                                priority: first.priority, isInflected: false, isExpression: first.isExpression,
+                                isScriptFallback: true))
                         }
                     }
                 }
@@ -239,13 +242,18 @@ actor DictionaryServiceImpl: DictionaryService {
         if lhs.usesIrregularParadigm != rhs.usesIrregularParadigm { return lhs.usesIrregularParadigm }
         // Prefer a direct conjugation over an additional potential/passive
         // interpretation when dictionary priority is equal. Keep both meanings.
-        if lhs.inflectionRuleCount != rhs.inflectionRuleCount { return lhs.inflectionRuleCount < rhs.inflectionRuleCount }
-        // Kana input is evidence for an entry explicitly marked as normally
-        // written in kana. Never apply this preference to a kanji spelling match.
-        if lhs.isPreferredKanaForm != rhs.isPreferredKanaForm { return lhs.isPreferredKanaForm }
+        if lhs.inflectionSteps != rhs.inflectionSteps { return lhs.inflectionSteps < rhs.inflectionSteps }
+        // For a conjugated kana surface, a normally-kana dictionary sense
+        // beats a literary homophone. Exact uninflected words retain the usual
+        // general-vocabulary preference (e.g. あいす resolves to 愛, not 藍).
+        if lhs.inflectionSteps > 0, rhs.inflectionSteps > 0,
+           lhs.isPreferredKanaForm != rhs.isPreferredKanaForm { return lhs.isPreferredKanaForm }
         // ichi1 marks general vocabulary. News frequency alone over-promotes
         // specialized homophones in dialogue (e.g. naval mines over dislike).
         if lhs.isGeneralVocabulary != rhs.isGeneralVocabulary { return lhs.isGeneralVocabulary }
+        // Kana input is evidence for an entry explicitly marked as normally
+        // written in kana. Never apply this preference to a kanji spelling match.
+        if lhs.isPreferredKanaForm != rhs.isPreferredKanaForm { return lhs.isPreferredKanaForm }
         if lhs.prioritySourceCount != rhs.prioritySourceCount { return lhs.prioritySourceCount > rhs.prioritySourceCount }
         if lhs.isPrimarySpelling != rhs.isPrimarySpelling { return lhs.isPrimarySpelling }
         if lhs.readingPriority != rhs.readingPriority { return lhs.readingPriority > rhs.readingPriority }
@@ -259,8 +267,9 @@ actor DictionaryServiceImpl: DictionaryService {
         for form in forms ?? JapaneseDeinflector.forms(for: term) {
             matches.append(contentsOf: resolveLexeme(form.term, requiredPOS: form.partsOfSpeech).map {
                 var match = $0
+                match.inflectionSteps = form.steps
+                match.result.grammarNotes = form.notes
                 match.usesIrregularParadigm = form.usesIrregularParadigm
-                match.inflectionRuleCount = form.ruleCount
                 return match
             })
         }
@@ -362,7 +371,8 @@ actor DictionaryServiceImpl: DictionaryService {
 }
 
 private struct ResolvedMatch {
-    let result: DictionaryResult
+    var inflectionSteps = 0
+    var result: DictionaryResult
     let priority: Int
     let isExpression: Bool
     let isPrimarySpelling: Bool
@@ -371,7 +381,6 @@ private struct ResolvedMatch {
     let isPreferredKanaForm: Bool
     let prioritySourceCount: Int
     var usesIrregularParadigm = false
-    var inflectionRuleCount = 0
 }
 
 private struct DictionaryEntry: Decodable {
@@ -455,7 +464,12 @@ private struct DictionaryEntry: Decodable {
                     isPrimarySpelling: spelling == nil || spelling?.text == spellings.first?.text,
                     readingPriority: reading.priority,
                     isGeneralVocabulary: priorityTags.contains("ichi1"),
-                    isPreferredKanaForm: prefersKana,
+                    // Ranking may use a normally-kana sense even when another
+                    // sense keeps the kanji headword. Requiring every sense
+                    // unfairly demotes broad verbs such as 成る below 生る.
+                    isPreferredKanaForm: !isSpelling && eligible.contains {
+                        $0.element.labels.contains("word usually written using kana alone")
+                    },
                     prioritySourceCount: prioritySources.count))
             }
         }

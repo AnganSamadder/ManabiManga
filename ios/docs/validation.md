@@ -1,5 +1,15 @@
 # Embedded-text validation
 
+## Recognition follow-up, November 7, 2026
+
+The [latest Yotsuba audit](../../Tools/RecognitionAudit/results.md) covers all 15 local volumes: 3,336 pages and 174,905 usable Japanese source-character taps. Reading-order reconstruction, exact highlighted source positions, and tap inclusion have zero failures. The strict audit still exits 1 for the existing zero-width source glyph in volume 4, page 95; that defect remains in the denominator.
+
+The expanded semantic suite passes 120 reviewed words across 371 glyph taps. It covers the page 42 cross-column `ついていっちゃ` and `かもしれない`, the page 52 `あ` / `うち` split, native particles and pronouns, and regressions against false column joins. The iOS unit suite reports 102 passing tests in 11 suites. Simulator inspection confirms the page 42 highlight spans the seven intended characters and shows “follow” with the contraction note; page 52 selects `あ` and `うち` independently.
+
+This verifies usable embedded-text mapping and the reviewed meanings. It does not verify every printed word or guarantee that the first displayed dictionary sense fits its sentence. Source OCR errors, missing definitions, character names, and pages without embedded text remain documented in the audit. Private PDFs, page images, and complete lookup queues stay outside Git.
+
+## Earlier validation
+
 The baseline had no PDF-tap tests. After repairing the test target's duplicate mock and missing `try` calls, seven baseline tests produced 32 failures: dictionary initialization races, wrong words on the same line, whole-line selections, and text cached across documents.
 
 ## Automated checks

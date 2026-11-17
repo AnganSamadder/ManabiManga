@@ -169,7 +169,7 @@ private struct ReaderFixture {
     }
 
     func model(dictionary: DictionaryService, tokenizer: TokenizerService? = nil) -> PDFReaderViewModel {
-        let document = Document(context: persistence.container.viewContext)
+        let document = ManabiManga.Document(context: persistence.container.viewContext)
         document.id = UUID()
         document.title = "Reader test"
         document.fileName = "test.pdf"
@@ -223,8 +223,8 @@ private func readerResult(_ word: String) -> DictionaryResult {
 }
 
 private struct ReaderDocumentService: DocumentService {
-    func importDocument(from url: URL) async throws -> Document { throw DocumentServiceError.invalidPDFFile }
-    func fetchAllDocuments() async throws -> [Document] { [] }
+    func importDocument(from url: URL) async throws -> ManabiManga.Document { throw DocumentServiceError.invalidPDFFile }
+    func fetchAllDocuments() async throws -> [ManabiManga.Document] { [] }
     func deleteDocument(_ id: UUID) async throws {}
     func updateReadingPosition(_ id: UUID, page: Int, zoom: CGFloat) async throws {}
 }

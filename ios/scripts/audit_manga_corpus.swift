@@ -44,6 +44,8 @@ private struct PageReport: Codable {
     var unresolvedSourceOffsets: [Int] = []
     var dictionaryBackedTaps = 0
     var dictionaryMissTaps = 0
+    var lookupOccurrences = 0
+    var dictionaryMissOccurrences = 0
     var blankTaps = 0
     var punctuationTaps = 0
     var ambiguousPunctuationCenters = 0
@@ -82,6 +84,8 @@ private struct Report: Codable {
     let unresolvedTaps: Int
     let dictionaryBackedTaps: Int
     let dictionaryMissTaps: Int
+    let lookupOccurrences: Int
+    let dictionaryMissOccurrences: Int
     let blankTaps: Int
     let punctuationTaps: Int
     let ambiguousPunctuationCenters: Int
@@ -96,6 +100,20 @@ private struct Glyph {
     let bounds: CGRect
     let japanese: Bool
     let punctuation: Bool
+}
+
+/// Optional private review queue, not semantic ground truth. Keep its output
+/// outside Git: it contains the selected manga words and dictionary senses.
+private struct LookupReview: Encodable {
+    let filename: String
+    let page: Int
+    let sourceRangesUTF16: [[Int]]
+    let surface: String
+    let headword: String?
+    let reading: String?
+    let definitions: [String]
+    let alternativeHeadwords: [String]
+    let status: String
 }
 
 @main
@@ -113,6 +131,18 @@ private struct CorpusAudit {
             exit(2)
         }
         let manifest = option("--manifest")
+        let reviewOutput = option("--lookup-review-output")
+        let reviewHandle: FileHandle?
+        if let reviewOutput {
+            guard FileManager.default.createFile(atPath: reviewOutput, contents: nil) else {
+                throw NSError(domain: "CorpusAudit", code: 4,
+                              userInfo: [NSLocalizedDescriptionKey: "Cannot create private lookup review output"])
+            }
+            reviewHandle = try FileHandle(forWritingTo: URL(fileURLWithPath: reviewOutput))
+        } else { reviewHandle = nil }
+        defer { try? reviewHandle?.close() }
+        let reviewEncoder = JSONEncoder()
+        reviewEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let sourceDirectory = URL(fileURLWithPath: option("--source-directory") ?? "ManabiManga/Services")
         let artifactURLs = ["DictionaryService.swift", "JapaneseDeinflector.swift", "TokenizerService.swift"]
             .map { sourceDirectory.appendingPathComponent($0) } + [URL(fileURLWithPath: database)]
@@ -190,6 +220,7 @@ private struct CorpusAudit {
                 }
                 var warm: [Double] = []
                 var first = true
+                var reviewedSelections = Set<String>()
                 for glyph in glyphs where glyph.japanese {
                     let point = CGPoint(x: glyph.bounds.midX, y: glyph.bounds.midY)
                     let overlapping = glyphs.filter { $0.japanese && $0.bounds.contains(point) }
@@ -209,12 +240,30 @@ private struct CorpusAudit {
                         continue
                     }
                     report.resolvedTaps += 1
-                    if let result = word.dictionaryResult, result.status == .found, !result.glosses.isEmpty {
-                        report.dictionaryBackedTaps += 1
-                    } else if let result = await dictionary.lookup(word.surface, lemma: word.lemma),
-                              result.status == .found, !result.glosses.isEmpty {
-                        report.dictionaryBackedTaps += 1
-                    } else { report.dictionaryMissTaps += 1 }
+                    var lookupResult = word.dictionaryResult
+                    if lookupResult?.status != .found || lookupResult?.glosses.isEmpty != false {
+                        lookupResult = await dictionary.lookup(word.surface, lemma: word.lemma)
+                    }
+                    let found = lookupResult?.status == .found && lookupResult?.glosses.isEmpty == false
+                    if found { report.dictionaryBackedTaps += 1 }
+                    else { report.dictionaryMissTaps += 1 }
+                    let selectionKey = word.sourceRanges.map { "\($0.location):\($0.length)" }.joined(separator: ",")
+                    if reviewedSelections.insert(selectionKey).inserted {
+                        report.lookupOccurrences += 1
+                        if !found { report.dictionaryMissOccurrences += 1 }
+                        if let reviewHandle {
+                            let review = LookupReview(filename: filename, page: originalPage,
+                                                      sourceRangesUTF16: word.sourceRanges.map { [$0.location, $0.length] },
+                                                      surface: word.surface, headword: lookupResult?.word,
+                                                      reading: lookupResult?.reading,
+                                                      definitions: lookupResult?.glosses.map(\.definition) ?? [],
+                                                      alternativeHeadwords: lookupResult?.alternatives.map(\.word) ?? [],
+                                                      status: lookupResult.map { String(describing: $0.status) } ?? "noResult")
+                            var line = try reviewEncoder.encode(review)
+                            line.append(0x0A)
+                            try reviewHandle.write(contentsOf: line)
+                        }
+                    }
                     func fail(_ reason: String) {
                         report.failures.append(Failure(page: originalPage, sourceOffset: glyph.range.location, reason: reason))
                     }
@@ -301,6 +350,7 @@ private struct CorpusAudit {
                                 "Source-range invariants verify mapping, not Japanese segmentation or definition semantics.",
                                 "Exact selected source positions and reading-order reconstruction are checked independently; only source whitespace is ignored when PDFKit coalesces ranges.",
                                 "Furigana taps may resolve to their body word; annotation source ranges remain separate from body selection ranges.",
+                                "Lookup occurrences count distinct source-range selections, not independently labeled Japanese words. Optional lookup review output is an unverified private queue.",
                                 "Embedded OCR errors remain source errors; dictionary misses include names, colloquialisms and malformed text.",
                                 "Only listed pages were audited. Extracted-page input is not whole-volume coverage.",
                                 "Overlapping glyph centers may validly resolve to another glyph containing the same point.",
@@ -314,7 +364,9 @@ private struct CorpusAudit {
                             japaneseCharacters: total(\.japaneseCharacters), invalidSourceGeometry: total(\.invalidSourceGeometry),
                             ambiguousCenters: total(\.ambiguousCenters), resolvedTaps: total(\.resolvedTaps),
                             unresolvedTaps: total(\.unresolvedTaps), dictionaryBackedTaps: total(\.dictionaryBackedTaps),
-                            dictionaryMissTaps: total(\.dictionaryMissTaps), blankTaps: total(\.blankTaps),
+                            dictionaryMissTaps: total(\.dictionaryMissTaps),
+                            lookupOccurrences: total(\.lookupOccurrences), dictionaryMissOccurrences: total(\.dictionaryMissOccurrences),
+                            blankTaps: total(\.blankTaps),
                             punctuationTaps: total(\.punctuationTaps),
                             ambiguousPunctuationCenters: total(\.ambiguousPunctuationCenters),
                             ambiguousPunctuationSelections: total(\.ambiguousPunctuationSelections),
@@ -388,6 +440,11 @@ private struct CorpusAudit {
         let expected = body.subtracting(whitespace)
         guard !expected.isEmpty, selected.subtracting(whitespace) == expected else {
             return ["PDFSelection source positions differ from intended body ranges"]
+        }
+        let extractionOrder = word.sourceRanges.sorted { $0.location < $1.location }
+            .map { source.substring(with: $0) }.joined()
+        guard normalized(word.selection.string ?? "") == normalized(extractionOrder) else {
+            return ["PDFSelection text differs from extraction-order source text"]
         }
         return []
     }
