@@ -732,6 +732,12 @@ final class TokenizerServiceImpl: TokenizerService {
                     && !candidate.isScriptFallback && candidate.result.glosses.contains {
                         $0.partOfSpeech.contains(where: { ["noun", "adverb", "pn", "interjection"].contains($0) })
                     }
+                // 化 is a nominalizing suffix, not the question particle か,
+                // when the dictionary validates the complete noun and reading.
+                // Keep 温暖化 together within a sentence as well as in isolation.
+                let nominalizedNoun = !candidate.isInflected && !candidate.isScriptFallback
+                    && visible.hasSuffix("か") && candidate.result.word.hasSuffix("化")
+                    && candidate.result.glosses.contains { $0.partOfSpeech.contains("noun") }
                 let crossed = native.filter { $0.location > start && $0.location < end }
                 let particleCrossings = crossed.filter {
                     NSMaxRange($0) <= end && particles.contains(ns.substring(with: $0))
@@ -747,7 +753,7 @@ final class TokenizerServiceImpl: TokenizerService {
                     $0.partOfSpeech.contains("aux-v") || $0.partOfSpeech.contains("auxiliary verb")
                 }
                 let cost = 2.5 + Double(crossed.count) * 0.65
-                    + (grammarExpression || standaloneLexeme ? 0 : Double(particleCrossings) * 3)
+                    + (grammarExpression || standaloneLexeme || nominalizedNoun ? 0 : Double(particleCrossings) * 3)
                     + (candidate.isInflected ? 0.25 : 0)
                     + (kanaReadingHomograph ? 0.75 : 0)
                     + (candidate.isExpression && !grammarExpression ? 5 : 0)

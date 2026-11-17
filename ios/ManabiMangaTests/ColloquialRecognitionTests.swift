@@ -83,6 +83,21 @@ struct ColloquialRecognitionTests {
         }
     }
 
+    @Test(arguments: ["これはおんだんかの影響だ", "おんだんかが進む"])
+    func nominalizingKaStaysWithItsDictionaryNounInSentence(_ text: String) async throws {
+        let document = try EmbeddedTextRegressionTests.pdf([text])
+        let page = try #require(document.page(at: 0))
+        let source = try #require(page.string) as NSString
+        let range = source.range(of: "おんだんか")
+        let tokenizer = TokenizerServiceImpl()
+        for offset in range.location..<NSMaxRange(range) {
+            let bounds = try #require(page.selection(for: NSRange(location: offset, length: 1))).bounds(for: page)
+            let word = try #require(await tokenizer.tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
+            #expect(word.surface == "おんだんか")
+            #expect(word.dictionaryResult?.word == "温暖化")
+        }
+    }
+
     @Test func standaloneGreetingKeepsItsMeaning() async throws {
         let document = try EmbeddedTextRegressionTests.pdf(["今日は"])
         let page = try #require(document.page(at: 0))
