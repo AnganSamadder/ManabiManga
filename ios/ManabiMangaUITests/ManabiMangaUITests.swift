@@ -69,7 +69,7 @@ final class ManabiMangaUITests: XCTestCase {
     }
 
     @MainActor
-    func testReaderWordSelectionHighlightNavigationAndZoom() throws {
+    func testReaderWordSelectionHighlightNavigationAndZoom() async throws {
         let app = XCUIApplication()
         app.launch()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
@@ -94,22 +94,22 @@ final class ManabiMangaUITests: XCTestCase {
         assertDefinition(in: app, surface: "日本語", meaning: "Japanese (language)", timeout: 20)
         assertReadingAbovePossibleMeanings("にほんご", in: app)
         print("READER_UI_FIRST_LOOKUP_ELAPSED_SECONDS", Date().timeIntervalSince(firstTapStarted))
-        assertHighlight(in: app, region: page.rect(japanese), present: true)
+        await assertHighlight(in: app, region: page.rect(japanese), present: true)
         // Each glyph must be highlighted, rather than only the tapped character.
         for offset in 0..<3 {
-            assertHighlight(in: app, region: page.rect(CGRect(x: 40 + offset * 28, y: 120, width: 28, height: 36)), present: true)
+            await assertHighlight(in: app, region: page.rect(CGRect(x: 40 + offset * 28, y: 120, width: 28, height: 36)), present: true)
         }
 
         tap(in: app, at: page.point(translator.midX, translator.midY))
         assertDefinition(in: app, surface: "翻訳家", meaning: "translator")
         XCTAssertTrue(app.staticTexts["ほんやくか"].exists)
-        assertHighlight(in: app, region: page.rect(translator), present: true)
-        assertHighlight(in: app, region: page.rect(japanese), present: false)
+        await assertHighlight(in: app, region: page.rect(translator), present: true)
+        await assertHighlight(in: app, region: page.rect(japanese), present: false)
 
         // This point is blank page content above both the words and the card.
         tap(in: app, at: page.point(250, 55))
         assertDefinitionDismissed(in: app)
-        assertHighlight(in: app, region: page.rect(translator), present: false)
+        await assertHighlight(in: app, region: page.rect(translator), present: false)
 
         tap(in: app, at: page.point(ambiguous.midX, ambiguous.midY))
         assertDefinition(in: app, surface: "かいて", meaning: "to write")
@@ -118,18 +118,18 @@ final class ManabiMangaUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Dictionary form:")).firstMatch.exists)
         assertVisibleDictionaryHeadword("書く", in: app)
         assertVisibleDictionaryHeadword("描く", in: app)
-        assertHighlight(in: app, region: page.rect(ambiguous), present: true)
+        await assertHighlight(in: app, region: page.rect(ambiguous), present: true)
 
         // Manga advances with a rightward drag. The gesture starts above the card.
         drag(in: app, from: page.point(100, 70), to: page.point(420, 70))
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout: 5))
         assertDefinitionDismissed(in: app)
         page = try fittedPage(in: app)
-        assertHighlight(in: app, region: page.rect(CGRect(x: 20, y: 20, width: 460, height: 660)), present: false)
+        await assertHighlight(in: app, region: page.rect(CGRect(x: 20, y: 20, width: 460, height: 660)), present: false)
         let school = CGRect(x: 222, y: 340, width: 56, height: 36)
         tap(in: app, at: page.point(school.midX, school.midY))
         assertDefinition(in: app, surface: "学校", meaning: "school")
-        assertHighlight(in: app, region: page.rect(school), present: true)
+        await assertHighlight(in: app, region: page.rect(school), present: true)
         app.buttons["Close definition"].tap()
         assertDefinitionDismissed(in: app)
 
@@ -138,14 +138,14 @@ final class ManabiMangaUITests: XCTestCase {
         XCTAssertGreaterThan(zoomed.frame.width, page.frame.width * 1.4, "Double tap must actually enlarge the page")
         tap(in: app, at: zoomed.point(school.midX, school.midY))
         assertDefinition(in: app, surface: "学校", meaning: "school")
-        assertHighlight(in: app, region: zoomed.rect(school), present: true)
+        await assertHighlight(in: app, region: zoomed.rect(school), present: true)
         app.buttons["Close definition"].tap()
         assertDefinitionDismissed(in: app)
-        assertHighlight(in: app, region: zoomed.rect(school), present: false)
+        await assertHighlight(in: app, region: zoomed.rect(school), present: false)
     }
 
     @MainActor
-    func testBubbleContextSeparatesParticleAndVerbAndHighlightsNameWithPrintedRuby() throws {
+    func testBubbleContextSeparatesParticleAndVerbAndHighlightsNameWithPrintedRuby() async throws {
         let app = XCUIApplication()
         app.launch()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bubble interaction QA")).firstMatch
@@ -166,13 +166,13 @@ final class ManabiMangaUITests: XCTestCase {
 
         // Establish an unselected baseline independently from PDFKit geometry.
         for region in [particle, verb, name, ruby] {
-            assertHighlight(in: app, region: page.rect(region), present: false)
+            await assertHighlight(in: app, region: page.rect(region), present: false)
         }
         tap(in: app, at: page.point(197, 205))
         assertDefinition(in: app, surface: "に", meaning: "particle", timeout: 20)
-        assertHighlight(in: app, region: page.rect(particle), present: true)
+        await assertHighlight(in: app, region: page.rect(particle), present: true)
         // Check the neighbor's interior, outside the intentional 3-point padding.
-        assertHighlight(in: app, region: page.rect(verb.insetBy(dx: 4, dy: 6)), present: false)
+        await assertHighlight(in: app, region: page.rect(verb.insetBy(dx: 4, dy: 6)), present: false)
         app.buttons["Close definition"].tap()
         assertDefinitionDismissed(in: app)
 
@@ -182,8 +182,8 @@ final class ManabiMangaUITests: XCTestCase {
             assertDefinition(in: app, surface: "きた", meaning: "to come")
             let lemma = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label == %@", "Dictionary form: 来る", "来る")).firstMatch
             XCTAssertTrue(lemma.waitForExistence(timeout: 5), "きた must resolve to the dictionary form 来る")
-            assertHighlight(in: app, region: page.rect(verb), present: true)
-            assertHighlight(in: app, region: page.rect(particle.insetBy(dx: 4, dy: 6)), present: false)
+            await assertHighlight(in: app, region: page.rect(verb), present: true)
+            await assertHighlight(in: app, region: page.rect(particle.insetBy(dx: 4, dy: 6)), present: false)
             app.buttons["Close definition"].tap()
             assertDefinitionDismissed(in: app)
         }
@@ -192,18 +192,18 @@ final class ManabiMangaUITests: XCTestCase {
         assertDefinition(in: app, surface: "恵那", meaning: "Likely a name")
         XCTAssertFalse(app.staticTexts["えな"].exists, "Image-only ruby must not become an invented dictionary reading")
         XCTAssertFalse(app.staticTexts["Reading from furigana"].exists)
-        assertHighlight(in: app, region: page.rect(name), present: true)
-        assertHighlight(in: app, region: page.rect(ruby), present: true)
+        await assertHighlight(in: app, region: page.rect(name), present: true)
+        await assertHighlight(in: app, region: page.rect(ruby), present: true)
         let selectedPixels = try ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame)
         XCTAssertLessThan(selectedPixels.yellowFraction(in: page.rect(name.union(ruby))), 0.005, "The selected name and ruby must have no yellow fill")
         app.buttons["Close definition"].tap()
         assertDefinitionDismissed(in: app)
-        assertHighlight(in: app, region: page.rect(name), present: false)
-        assertHighlight(in: app, region: page.rect(ruby), present: false)
+        await assertHighlight(in: app, region: page.rect(name), present: false)
+        await assertHighlight(in: app, region: page.rect(ruby), present: false)
     }
 
     @MainActor
-    func testReaderSelectionSurvivesRotationAndPinch() throws {
+    func testReaderSelectionSurvivesRotationAndPinch() async throws {
         let app = XCUIApplication()
         app.launch()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
@@ -221,7 +221,7 @@ final class ManabiMangaUITests: XCTestCase {
         let school = CGRect(x: 222, y: 340, width: 56, height: 36)
         tap(in: app, at: page.point(school.midX, school.midY))
         assertDefinition(in: app, surface: "学校", meaning: "school", timeout: 20)
-        assertHighlight(in: app, region: page.rect(school), present: true)
+        await assertHighlight(in: app, region: page.rect(school), present: true)
 
         for orientation: UIDeviceOrientation in [.landscapeLeft, .portrait] {
             XCUIDevice.shared.orientation = orientation
@@ -234,17 +234,17 @@ final class ManabiMangaUITests: XCTestCase {
             // A known upright PDF rectangle independently checks image orientation.
             XCTAssertEqual(page.frame.width / page.frame.height, 500.0 / 700.0, accuracy: 0.04)
             assertDefinition(in: app, surface: "学校", meaning: "school")
-            assertHighlight(in: app, region: page.rect(school), present: true)
+            await assertHighlight(in: app, region: page.rect(school), present: true)
             let close = app.buttons["Close definition"]
             XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(close.frame), "Rotation must keep the close button on screen")
             XCTAssertFalse(close.frame.intersects(page.rect(school)), "The card close button must not cover the selected word")
             close.tap()
             assertDefinitionDismissed(in: app)
-            assertHighlight(in: app, region: page.rect(school), present: false)
+            await assertHighlight(in: app, region: page.rect(school), present: false)
             // A fresh tap must use the new coordinate transform, not the old one.
             tap(in: app, at: page.point(school.midX, school.midY))
             assertDefinition(in: app, surface: "学校", meaning: "school")
-            assertHighlight(in: app, region: page.rect(school), present: true)
+            await assertHighlight(in: app, region: page.rect(school), present: true)
         }
 
         app.buttons["Close definition"].tap()
@@ -255,10 +255,10 @@ final class ManabiMangaUITests: XCTestCase {
         XCTAssertGreaterThan(pinched.frame.width, beforePinch.frame.width * 1.25, "A real pinch must enlarge the PDF")
         tap(in: app, at: pinched.point(school.midX, school.midY))
         assertDefinition(in: app, surface: "学校", meaning: "school")
-        assertHighlight(in: app, region: pinched.rect(school), present: true)
+        await assertHighlight(in: app, region: pinched.rect(school), present: true)
         app.buttons["Close definition"].tap()
         assertDefinitionDismissed(in: app)
-        assertHighlight(in: app, region: pinched.rect(school), present: false)
+        await assertHighlight(in: app, region: pinched.rect(school), present: false)
     }
 
     @MainActor
@@ -330,24 +330,26 @@ final class ManabiMangaUITests: XCTestCase {
     }
 
     @MainActor
-    private func assertHighlight(in app: XCUIApplication, region: CGRect, present: Bool, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertHighlight(in app: XCUIApplication, region: CGRect, present: Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
         var fraction = -1.0
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard let pixels = try? ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame) else { return false }
-            fraction = pixels.highlightGrayFraction(in: region)
-            guard fraction >= 0 else { return false }
-            // These fixtures have white paper and black glyphs. A selected
-            // word has a broad neutral-gray fill; antialiased text contributes
-            // only a thin fringe, well below the unselected threshold.
-            return present ? fraction > 0.20 : fraction < 0.10
-        }, object: nil)
-        let outcome = XCTWaiter.wait(for: [expectation], timeout: 5)
-        if outcome != .completed {
-            let attachment = XCTAttachment(screenshot: app.screenshot())
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
-        XCTAssertEqual(outcome, .completed, "Expected light-gray highlight present=\(present) in \(region); measured fraction \(fraction)", file: file, line: line)
+        repeat {
+            if let pixels = try? ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame) {
+                fraction = pixels.highlightGrayFraction(in: region)
+                // Screenshots can outlast an XCTest predicate's deadline. Inspect
+                // the returned pixels directly before deciding to time out;
+                // nesting a synchronous capture in XCTWaiter can report timeout
+                // even after its predicate observed the correct highlight.
+                if fraction >= 0, present ? fraction > 0.20 : fraction < 0.10 { return }
+            }
+            if clock.now >= deadline { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        } while true
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTFail("Expected light-gray highlight present=\(present) in \(region); measured fraction \(fraction)", file: file, line: line)
     }
 
     @MainActor
