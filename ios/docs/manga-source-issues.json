@@ -1,5 +1,5 @@
 {
-  "scope": "Visually reviewed source text-layer issues; the strict audit still fails these inputs.",
+  "scope": "Visually reviewed source-layer limitations. Invalid geometry remains a strict audit failure; absent/corrupt visible text is recorded separately because a source-only audit cannot detect it.",
   "documents": [
     {
       "filename": "よつばと! vol04 - MKR2PDF.pdf",
@@ -22,6 +22,32 @@
           "evidence": "On the audited macOS PDFKit build, the exact UTF-16 selection returns the expected text but has zero width. The rendered page contains the printed syllable.",
           "impact": "A trustworthy glyph-center tap or visible highlight cannot be derived from this range.",
           "handling": "Keep this geometry failure visible in the audit. Embedded-text lookup skips the unusable range and uses font/remaining-extent evidence to stop joins across damaged body text while preserving separate ruby."
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol01 - MKR2PDF.pdf",
+      "sha256": "b42cee3bdb01986dcbb6397df81a5a533151657ee2fe6f7188d3aa477c5f2a58",
+      "issues": [
+        {
+          "page": 36,
+          "issue": "Visible furigana and punctuation are absent from embedded text",
+          "evidence": "The reported speech bubble has body text for the name and sentence, but the visible name furigana and exclamation mark have no embedded character ranges.",
+          "impact": "The name pronunciation cannot be read from this text layer.",
+          "handling": "Use a cautious context-based name hint without inventing a reading. Bounded ink geometry may include the printed furigana in the highlight; it does not recognize text."
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol13 - MKR2PDF.pdf",
+      "sha256": "2b445a8af05203615e593baf1c93e0288c7fb0d219e381374c2b019ebb2d5c89",
+      "issues": [
+        {
+          "page": 35,
+          "issue": "Visible dialogue is missing or corrupt in the embedded layer",
+          "evidence": "Independent rendered-page inspection found readable dialogue that has no matching embedded character ranges; extraction at that location contains sparse unrelated characters.",
+          "impact": "Those visible words cannot receive trustworthy embedded-text selections or semantic source-range goldens.",
+          "handling": "Record this limitation rather than treating available-glyph tap coverage as proof of complete visible-text coverage. A corrected text layer or OCR is needed for the absent words."
         }
       ]
     }

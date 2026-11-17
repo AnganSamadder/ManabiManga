@@ -142,6 +142,64 @@ final class ManabiMangaUITests: XCTestCase {
     }
 
     @MainActor
+    func testBubbleContextSeparatesParticleAndVerbAndHighlightsNameWithPrintedRuby() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bubble interaction QA")).firstMatch
+        for _ in 0..<6 {
+            if fixture.isHittable { break }
+            app.swipeUp()
+        }
+        guard fixture.waitForExistence(timeout: 5), fixture.isHittable else {
+            throw XCTSkip("Stage ValidationCorpus/.seed-reader-ui and run LocalMangaCorpusTests.seedBubbleInteractionFixture first.")
+        }
+        fixture.tap()
+        XCTAssertTrue(app.navigationBars["Bubble interaction QA"].waitForExistence(timeout: 5))
+        let page = try fittedPage(in: app)
+        let particle = CGRect(x: 185, y: 192, width: 24, height: 28)
+        let verb = CGRect(x: 185, y: 220, width: 24, height: 56)
+        let name = CGRect(x: 220, y: 108, width: 24, height: 56)
+        let ruby = CGRect(x: 249, y: 108, width: 11, height: 42)
+
+        // Establish an unselected baseline independently from PDFKit geometry.
+        for region in [particle, verb, name, ruby] {
+            assertHighlight(in: app, region: page.rect(region), present: false)
+        }
+        tap(in: app, at: page.point(197, 205))
+        assertDefinition(in: app, surface: "に", meaning: "particle", timeout: 20)
+        assertHighlight(in: app, region: page.rect(particle), present: true)
+        // Check the neighbor's interior, outside the intentional 3-point padding.
+        assertHighlight(in: app, region: page.rect(verb.insetBy(dx: 4, dy: 6)), present: false)
+        app.buttons["Close definition"].tap()
+        assertDefinitionDismissed(in: app)
+
+        // Both verb glyphs must resolve to the same whole inflection, not にき.
+        for y: CGFloat in [233, 261] {
+            tap(in: app, at: page.point(197, y))
+            assertDefinition(in: app, surface: "きた", meaning: "to come")
+            let lemma = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label == %@", "Dictionary form: 来る", "来る")).firstMatch
+            XCTAssertTrue(lemma.waitForExistence(timeout: 5), "きた must resolve to the dictionary form 来る")
+            assertHighlight(in: app, region: page.rect(verb), present: true)
+            assertHighlight(in: app, region: page.rect(particle.insetBy(dx: 4, dy: 6)), present: false)
+            app.buttons["Close definition"].tap()
+            assertDefinitionDismissed(in: app)
+        }
+
+        tap(in: app, at: page.point(232, 121))
+        assertDefinition(in: app, surface: "恵那", meaning: "Likely a name")
+        XCTAssertFalse(app.staticTexts["えな"].exists, "Image-only ruby must not become an invented dictionary reading")
+        XCTAssertFalse(app.staticTexts["Reading from furigana"].exists)
+        assertHighlight(in: app, region: page.rect(name), present: true)
+        assertHighlight(in: app, region: page.rect(ruby), present: true)
+        let selectedPixels = try ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame)
+        XCTAssertLessThan(selectedPixels.yellowFraction(in: page.rect(name.union(ruby))), 0.005, "The selected name and ruby must have no yellow fill")
+        app.buttons["Close definition"].tap()
+        assertDefinitionDismissed(in: app)
+        assertHighlight(in: app, region: page.rect(name), present: false)
+        assertHighlight(in: app, region: page.rect(ruby), present: false)
+    }
+
+    @MainActor
     func testReaderSelectionSurvivesRotationAndPinch() throws {
         let app = XCUIApplication()
         app.launch()
@@ -262,9 +320,12 @@ final class ManabiMangaUITests: XCTestCase {
         var fraction = -1.0
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard let pixels = try? ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame) else { return false }
-            fraction = pixels.yellowFraction(in: region)
+            fraction = pixels.highlightGrayFraction(in: region)
             guard fraction >= 0 else { return false }
-            return present ? fraction > 0.03 : fraction < 0.005
+            // These fixtures have white paper and black glyphs. A selected
+            // word has a broad neutral-gray fill; antialiased text contributes
+            // only a thin fringe, well below the unselected threshold.
+            return present ? fraction > 0.20 : fraction < 0.10
         }, object: nil)
         let outcome = XCTWaiter.wait(for: [expectation], timeout: 5)
         if outcome != .completed {
@@ -272,7 +333,7 @@ final class ManabiMangaUITests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
         }
-        XCTAssertEqual(outcome, .completed, "Expected yellow highlight present=\(present) in \(region); measured fraction \(fraction)", file: file, line: line)
+        XCTAssertEqual(outcome, .completed, "Expected light-gray highlight present=\(present) in \(region); measured fraction \(fraction)", file: file, line: line)
     }
 
     @MainActor
@@ -402,20 +463,32 @@ private struct ReaderScreenshot {
                       height: CGFloat(maxY - minY + 2) / CGFloat(height) * screenFrame.height)
     }
 
+    func highlightGrayFraction(in rect: CGRect) -> Double {
+        fraction(in: rect) { red, green, blue in
+            (216...235).contains(red) && abs(red - green) <= 2 && abs(green - blue) <= 2
+        }
+    }
+
     func yellowFraction(in rect: CGRect) -> Double {
+        fraction(in: rect) { red, green, blue in
+            red > 170 && green > 150 && red - blue > 25 && green - blue > 20
+        }
+    }
+
+    private func fraction(in rect: CGRect, matching predicate: (Int, Int, Int) -> Bool) -> Double {
         let minX = max(0, min(width, Int((rect.minX - screenFrame.minX) / screenFrame.width * CGFloat(width))))
         let maxX = max(0, min(width, Int((rect.maxX - screenFrame.minX) / screenFrame.width * CGFloat(width))))
         let minY = max(0, min(height, Int((rect.minY - screenFrame.minY) / screenFrame.height * CGFloat(height))))
         let maxY = max(0, min(height, Int((rect.maxY - screenFrame.minY) / screenFrame.height * CGFloat(height))))
         guard minX < maxX, minY < maxY else { return -1 }
-        var yellow = 0
+        var highlighted = 0
         for y in minY..<maxY {
             for x in minX..<maxX {
                 let index = (y * width + x) * 4
                 let red = Int(bytes[index]), green = Int(bytes[index + 1]), blue = Int(bytes[index + 2])
-                if red > 170 && green > 150 && red - blue > 25 && green - blue > 20 { yellow += 1 }
+                if predicate(red, green, blue) { highlighted += 1 }
             }
         }
-        return Double(yellow) / Double((maxX - minX) * (maxY - minY))
+        return Double(highlighted) / Double((maxX - minX) * (maxY - minY))
     }
 }

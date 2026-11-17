@@ -8,6 +8,8 @@ enum JapaneseDeinflector {
         let term: String
         let partsOfSpeech: Set<String>
         let usesIrregularParadigm: Bool
+        /// Number of reverse-conjugation rules in the shortest derivation.
+        let ruleCount: Int
     }
 
     private struct Rule {
@@ -132,7 +134,8 @@ enum JapaneseDeinflector {
                 let identity = term + ":" + rule.output.sorted().joined(separator: ",")
                 guard seen.insert(identity).inserted else { continue }
                 let irregular = current.irregular || rule.isIrregular
-                results.append(Form(term: term, partsOfSpeech: rule.output, usesIrregularParadigm: irregular))
+                results.append(Form(term: term, partsOfSpeech: rule.output,
+                                    usesIrregularParadigm: irregular, ruleCount: current.depth + 1))
                 queue.append((term, rule.output, current.depth + 1, irregular))
                 if results.count >= 96 { break }
             }

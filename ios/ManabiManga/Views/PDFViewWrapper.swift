@@ -144,27 +144,37 @@ struct PDFViewWrapper: UIViewRepresentable {
         private var displayLink: CADisplayLink?
         private var displayedSelection: PDFSelection?
         private var lastAnchorBounds: CGRect?
+        private let highlightView = PDFWordHighlightView()
+
+        // CADisplayLink retains its target. Keep that target from retaining the
+        // coordinator so a disappearing reader cannot leave its tracking alive.
+        private final class DisplayLinkTarget: NSObject {
+            weak var coordinator: Coordinator?
+            init(_ coordinator: Coordinator) { self.coordinator = coordinator }
+            @objc func tick() { coordinator?.updateAnchorBounds() }
+        }
 
         func updateSelection(in pdfView: PDFView) {
+            if self.pdfView !== pdfView { stopTrackingSelection() }
             self.pdfView = pdfView
             guard let word = parent.selectedWord,
                   let page = word.selection.pages.first,
                   page.document === pdfView.document,
                   page === pdfView.currentPage else {
-                pdfView.highlightedSelections = nil
-                displayedSelection = nil
                 stopTrackingSelection()
                 return
             }
+            // Native PDF highlights are unpadded rectangles and omit attached
+            // ruby. The overlay uses the tokenizer's separate visual geometry.
+            pdfView.highlightedSelections = nil
             if displayedSelection !== word.selection {
-                word.selection.color = UIColor.systemYellow.withAlphaComponent(0.4)
-                pdfView.highlightedSelections = [word.selection]
                 displayedSelection = word.selection
                 lastAnchorBounds = nil
             }
+            updateHighlight(notifyAnchor: false)
             if displayLink == nil {
-                let link = CADisplayLink(target: self, selector: #selector(updateAnchorBounds))
-                link.preferredFramesPerSecond = 15
+                let link = CADisplayLink(target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.tick))
+                link.preferredFramesPerSecond = 60
                 link.add(to: .main, forMode: .common)
                 displayLink = link
             }
@@ -173,16 +183,48 @@ struct PDFViewWrapper: UIViewRepresentable {
         func stopTrackingSelection() {
             displayLink?.invalidate()
             displayLink = nil
+            pdfView?.highlightedSelections = nil
+            displayedSelection = nil
             lastAnchorBounds = nil
+            highlightView.clear()
+            highlightView.removeFromSuperview()
         }
 
         @objc private func updateAnchorBounds() {
+            updateHighlight(notifyAnchor: true)
+        }
+
+        private func updateHighlight(notifyAnchor: Bool) {
             guard let pdfView, let selection = displayedSelection,
                   let page = selection.pages.first,
                   page === pdfView.currentPage,
-                  parent.selectedWord?.selection === selection else { return }
+                  let word = parent.selectedWord,
+                  word.selection === selection else {
+                stopTrackingSelection()
+                return
+            }
             // PDFView converts rotation, crop-box origin, zoom and scrolling together.
-            let bounds = pdfView.convert(selection.bounds(for: page), from: page)
+            // Apply the same screen-space margin after conversion on every side.
+            let rectangles = word.highlightBounds.compactMap { source -> CGRect? in
+                guard source.isFiniteAndVisible else { return nil }
+                let converted = pdfView.convert(source, from: page)
+                guard converted.isFiniteAndVisible else { return nil }
+                return converted.insetBy(dx: -3, dy: -3)
+            }
+            guard !rectangles.isEmpty else {
+                highlightView.clear()
+                highlightView.removeFromSuperview()
+                return
+            }
+            if highlightView.superview !== pdfView { pdfView.addSubview(highlightView) }
+            if highlightView.frame != pdfView.bounds { highlightView.frame = pdfView.bounds }
+            if highlightView.bounds != pdfView.bounds { highlightView.bounds = pdfView.bounds }
+            if pdfView.subviews.last !== highlightView { pdfView.bringSubviewToFront(highlightView) }
+            highlightView.show(rectangles: rectangles)
+            let bounds = rectangles.reduce(CGRect.null) { $0.union($1) }
+            // updateUIView must not synchronously publish another SwiftUI state
+            // change. Painting is immediate; the display link publishes its anchor.
+            guard notifyAnchor else { return }
             guard bounds != lastAnchorBounds else { return }
             lastAnchorBounds = bounds
             parent.onSelectionBoundsChange?(bounds)
@@ -208,6 +250,7 @@ struct PDFViewWrapper: UIViewRepresentable {
 
         func handleTap(at location: CGPoint, in pdfView: PDFView) {
             guard let page = pdfView.page(for: location, nearest: false) else {
+                stopTrackingSelection()
                 parent.onBlankTap?()
                 return
             }
@@ -253,6 +296,7 @@ struct PDFViewWrapper: UIViewRepresentable {
         
         @objc func handleScaleChanged(_ notification: Notification) {
             guard let pdfView = notification.object as? PDFView else { return }
+            updateHighlight(notifyAnchor: false)
             
             let scale = pdfView.scaleFactor
             guard scale.isFinite, scale > 0 else { return }
@@ -266,8 +310,6 @@ struct PDFViewWrapper: UIViewRepresentable {
             guard let pdfView = notification.object as? PDFView else { return }
             
             guard !isUpdatingView else { return }
-            pdfView.highlightedSelections = nil
-            displayedSelection = nil
             stopTrackingSelection()
             parent.onPageChange?()
             // Update current page when user navigates
@@ -322,3 +364,48 @@ struct PDFViewWrapper: UIViewRepresentable {
     }
 }
 
+/// One shape layer paints all fragments at once, so overlapping padding does
+/// not darken the intersection or fill the gap between wrapped reading lines.
+private final class PDFWordHighlightView: UIView {
+    override class var layerClass: AnyClass { CAShapeLayer.self }
+    private var rectangles: [CGRect] = []
+
+    init() {
+        super.init(frame: .zero)
+        isOpaque = false
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        accessibilityIdentifier = "reader.word-highlight"
+        clipsToBounds = true
+        (layer as? CAShapeLayer)?.fillColor = UIColor(red: 0.5, green: 0.5, blue: 0.5, alpha: 0.25).cgColor
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(rectangles: [CGRect]) {
+        guard self.rectangles != rectangles else { return }
+        self.rectangles = rectangles
+        let path = UIBezierPath()
+        for rectangle in rectangles {
+            let fragment = UIBezierPath(roundedRect: rectangle, cornerRadius: min(4, min(rectangle.width, rectangle.height) / 2))
+            fragment.close()
+            path.append(fragment)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        (layer as? CAShapeLayer)?.path = path.cgPath
+        CATransaction.commit()
+    }
+
+    func clear() {
+        rectangles = []
+        (layer as? CAShapeLayer)?.path = nil
+    }
+}
+
+private extension CGRect {
+    var isFiniteAndVisible: Bool {
+        !isNull && !isInfinite && origin.x.isFinite && origin.y.isFinite
+            && width.isFinite && height.isFinite && width > 0 && height > 0
+    }
+}

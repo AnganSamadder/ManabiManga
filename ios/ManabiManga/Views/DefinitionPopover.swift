@@ -76,17 +76,29 @@ struct DefinitionPopoverContainer: View {
                             }
                         case .notFound:
                             Text("No dictionary entry found for this word.")
+                        case .likelyName:
+                            Text("Likely a name")
+                                .font(.system(size: fontSize.baseFontSize, weight: .semibold))
+                                .accessibilityIdentifier("definition.likely-name")
+                            if !result.reading.isEmpty {
+                                Text("Reading from furigana")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text("The surrounding dialogue suggests a name. No ordinary-word dictionary entry was found.")
                         case .unavailable:
                             Text("The bundled dictionary could not be opened.")
                         }
-                        Divider()
-                        if result.source == .local {
+                        if result.status != .likelyName {
+                            Divider()
+                        }
+                        if result.status != .likelyName && result.source == .local {
                             Text("JMdict data from EDRDG")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Link("Dictionary licence", destination: URL(string: "https://www.edrdg.org/edrdg/licence.html")!)
                                 .font(.caption)
-                        } else {
+                        } else if result.status != .likelyName {
                             Text("System Dictionary")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

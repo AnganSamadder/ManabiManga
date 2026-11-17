@@ -116,13 +116,15 @@ struct ReaderLookupTests {
         view.document = fixture.pdf
         view.go(to: fixture.page)
         coordinator.updateSelection(in: view)
-        #expect(view.highlightedSelections?.count == 1)
-        #expect(view.highlightedSelections?.first?.string == "猫")
-        #expect(view.highlightedSelections?.first?.bounds(for: fixture.page) == fixture.cat.bounds)
+        #expect(view.highlightedSelections?.isEmpty != false)
+        let overlay = try #require(view.subviews.first { $0.accessibilityIdentifier == "reader.word-highlight" })
+        let path = try #require((overlay.layer as? CAShapeLayer)?.path)
+        #expect(path.boundingBoxOfPath == view.convert(fixture.cat.bounds, from: fixture.page).insetBy(dx: -3, dy: -3))
         wrapper.selectedWord = nil
         coordinator.parent = wrapper
         coordinator.updateSelection(in: view)
         #expect(view.highlightedSelections?.isEmpty != false)
+        #expect(overlay.superview == nil)
     }
 
     @Test(arguments: [CGRect(x: 160, y: 50, width: 60, height: 500), CGRect(x: 0, y: 0, width: 390, height: 600)])
