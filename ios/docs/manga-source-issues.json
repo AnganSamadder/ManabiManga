@@ -8,7 +8,7 @@
         {
           "page": 95,
           "sourceRangeUTF16": [
-            4,
+            3,
             1
           ],
           "surface": "た",
@@ -19,9 +19,13 @@
             0.0,
             38.21799999999996
           ],
-          "evidence": "On the audited macOS PDFKit build, the exact UTF-16 selection returns the expected text but has zero width. The rendered page contains the printed syllable.",
+          "evidence": "On macOS 27.2.1 PDFKit, exact UTF-16 selection returns た with zero width. The earlier macOS 26 source offset was 4; the PDF hash and visible printed syllable are unchanged.",
           "impact": "A trustworthy glyph-center tap or visible highlight cannot be derived from this range.",
-          "handling": "Keep this geometry failure visible in the audit. Embedded-text lookup skips the unusable range and uses font/remaining-extent evidence to stop joins across damaged body text while preserving separate ruby."
+          "handling": "Keep this geometry failure visible in the audit. Embedded-text lookup skips the unusable range and uses font/remaining-extent evidence to stop joins across damaged body text while preserving separate ruby.",
+          "previousSourceRangeUTF16": [
+            4,
+            1
+          ]
         }
       ]
     },
@@ -48,6 +52,30 @@
           "evidence": "Independent rendered-page inspection found readable dialogue that has no matching embedded character ranges; extraction at that location contains sparse unrelated characters.",
           "impact": "Those visible words cannot receive trustworthy embedded-text selections or semantic source-range goldens.",
           "handling": "Record this limitation rather than treating available-glyph tap coverage as proof of complete visible-text coverage. A corrected text layer or OCR is needed for the absent words."
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol02 - MKR2PDF.pdf",
+      "sha256": "7c828f3177cba551ada9f1990ed9e25195b3e83f77a81cb4fa8bc2678758a988",
+      "issues": [
+        {
+          "page": 99,
+          "sourceRangeUTF16": [
+            0,
+            1
+          ],
+          "surface": "お",
+          "issue": "zero-width PDFSelection bounds",
+          "selectionBoundsPDF": [
+            111.0,
+            1074.04,
+            0.0,
+            34.298
+          ],
+          "evidence": "On macOS 27.2.1 PDFKit, the exact embedded character selection has zero width. This defect was not reported by the previous macOS 26 audit.",
+          "impact": "A trustworthy glyph-center tap or visible highlight cannot be derived from this range.",
+          "handling": "Retain the strict audit failure. Do not guess a text rectangle or join body text across the damaged glyph."
         }
       ]
     }

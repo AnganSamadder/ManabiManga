@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-07T01:42:11.178866+00:00",
+  "generatedAt": "2026-11-17T04:08:03.919465+00:00",
   "auditExitStatus": 1,
   "semanticExitStatus": 0,
   "compilerFlags": [
@@ -11,25 +11,25 @@
   ],
   "timingScope": "Optimized macOS validator measurements; not physical-device Debug app latency.",
   "manifest": {
-    "filename": "manifest.json",
-    "byteCount": 2402,
-    "sha256": "97634b08d9f8cbbac7e1a6b469ce8e5db6e28e04b80b71f0168467f0d2484122"
+    "filename": "corpus-manifest.json",
+    "byteCount": 3108,
+    "sha256": "b9cb37c81d8a0f387ab13578c37ab466ac1bf4dccdea6ea40dce6ae58ff2c0d0"
   },
   "artifacts": [
     {
       "filename": "DictionaryService.swift",
-      "byteCount": 28085,
-      "sha256": "462dbd704f8e66b48250cc69f2a096e501dd10de3011d3437ea17d917dc9f217"
+      "byteCount": 29008,
+      "sha256": "80b57e0fc9e2b89a04fdb313f46ef21c5d5ce5bf38bd5c114feae7e25e44095a"
     },
     {
       "filename": "JapaneseDeinflector.swift",
-      "byteCount": 8202,
-      "sha256": "a52b61cb6737eba08b9cc94179711c73ddc8f0e491c7a908dad29e7279addb3f"
+      "byteCount": 9086,
+      "sha256": "796ee7777525dd729d807542cf1641b7fadd2994c9d9a0e1746921c2fadd12dd"
     },
     {
       "filename": "TokenizerService.swift",
-      "byteCount": 60873,
-      "sha256": "b706110791a61d0f071d09bed6f8b3fe1f8899361094e0158ef1a1051e14790a"
+      "byteCount": 69210,
+      "sha256": "ea40866deff49ac2b74ada6e96f52475f564c123ab98adba688f00c28c2286f1"
     },
     {
       "filename": "jmdict.db",
@@ -38,13 +38,13 @@
     },
     {
       "filename": "audit_manga_corpus.swift",
-      "byteCount": 23949,
-      "sha256": "173017cf5e72e7b344a708e7c1a9659d020a643fc576bc22dfa6600b1527a26a"
+      "byteCount": 27405,
+      "sha256": "73c79022daef08d0318e0fdce260152a583bce34c4bd03d819f675e05a9d4cba"
     },
     {
       "filename": "check_manga_semantics.swift",
-      "byteCount": 11782,
-      "sha256": "0ca26fe6f689f5dddbec1d1c919a5922730c6c53ae7a602d4c7a72bd597b2d04"
+      "byteCount": 12109,
+      "sha256": "50a505baeb18be28ca532711b1f002d9e54d238fa3b3dfcf185eb038182e4854"
     },
     {
       "filename": "run_manga_validation.sh",
@@ -53,20 +53,20 @@
     },
     {
       "filename": "manga-semantic-goldens.json",
-      "byteCount": 61914,
-      "sha256": "475f56b4855797dc3ea5ef60f625f06871a017da63fec46f060eb71b9c23579d"
+      "byteCount": 83952,
+      "sha256": "abff295d7f90afdffbfd027957fbc9b35bda0c48575681583115c44729d6ac25"
     }
   ],
   "reports": [
     {
       "filename": "manga-corpus-validation.json",
-      "byteCount": 3119342,
-      "sha256": "3b2ddf33dcd329deb408e8de4f0465673e7e79fbbdb1676742b8d0efef2cb448"
+      "byteCount": 3384674,
+      "sha256": "04e335cdebda00822137fbf57b5a6d2b4d2310e0ea4392981be0e63148b57b59"
     },
     {
       "filename": "manga-semantic-validation.json",
-      "byteCount": 49345,
-      "sha256": "72a3fe2559e000f3f4c70f6bc9e2c0cfb2802a4d3174a6d2f23b48cab5c44f5e"
+      "byteCount": 69535,
+      "sha256": "590bb778fd75ef5554b46b4808b367a4accf2f238063f22573b1fc85d5e1b489"
     }
   ],
   "missingReports": []

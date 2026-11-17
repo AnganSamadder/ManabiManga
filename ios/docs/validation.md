@@ -1,8 +1,18 @@
 # Embedded-text validation
 
+## Release verification, November 17, 2026
+
+Build 1.0.1, build number 2, combines the recovered bubble-context and gray-highlight work with the colloquial recognition fixes already merged in PR #4. Xcode 27.2 / iOS 27.2 validation passed 137 Swift Testing tests in 16 suites, including the five opt-in private-corpus/fixture checks, plus seven Python dictionary/signing checks. A signed Release build for the iPhone 15 Pro Max also passed code-signature verification. The final UI run passed the four reader/library-opening scenarios with zero failures. The deletion scenario passed on the same product source in the preceding run; the repeat skipped it because its disposable document had already been deleted. Pixel thresholds are unchanged, but screenshot sampling now checks each result directly instead of nesting capture inside an XCTest predicate waiter.
+
+The source-matched reports cover 3,336 pages in all 15 Yotsuba volumes and 164 visually reviewed words across 515 glyph taps. Every usable Japanese source-glyph tap resolved, and all curated semantic checks passed. The strict audit exits 1 for two zero-width embedded-text rectangles, in volume 2 page 99 and volume 4 page 95. Neither defect is waived. These source defects cannot provide a trustworthy tap rectangle.
+
+The new in-sentence 温暖化 regression failed before the fix. Dictionary-validated nominalizing 化 now stays within its noun instead of becoming the question particle か. The existing particle, contraction, and unrelated-homophone checks still pass. Two golden source offsets changed under the current PDFKit; rendered pages and exact character positions were checked before updating them. The original offsets remain in the golden metadata, and the PDF hashes are unchanged.
+
+Independent code reviews checked reader cleanup, stale async results, dictionary behavior, exact source positions, and ruby handling. The reader now also checks mixed embedded/image-only ruby and geometry-based ruby ordering. Cold-page raster work remains on the UI actor; macOS audit timings do not establish physical-device frame latency.
+
 ## Recognition follow-up, November 7, 2026
 
-The [latest Yotsuba audit](../../Tools/RecognitionAudit/results.md) covers all 15 local volumes: 3,336 pages and 174,905 usable Japanese source-character taps. Reading-order reconstruction, exact highlighted source positions, and tap inclusion have zero failures. The strict audit still exits 1 for the existing zero-width source glyph in volume 4, page 95; that defect remains in the denominator.
+The [November 7 Yotsuba audit](../../Tools/RecognitionAudit/results.md) covers all 15 local volumes: 3,336 pages and 174,905 usable Japanese source-character taps. Reading-order reconstruction, exact highlighted source positions, and tap inclusion have zero failures. The strict audit still exits 1 for the existing zero-width source glyph in volume 4, page 95; that defect remains in the denominator.
 
 The expanded semantic suite passes 120 reviewed words across 371 glyph taps. It covers the page 42 cross-column `ついていっちゃ` and `かもしれない`, the page 52 `あ` / `うち` split, native particles and pronouns, and regressions against false column joins. The iOS unit suite reports 102 passing tests in 11 suites. Simulator inspection confirms the page 42 highlight spans the seven intended characters and shows “follow” with the contraction note; page 52 selects `あ` and `うち` independently.
 
@@ -14,7 +24,7 @@ The baseline had no PDF-tap tests. After repairing the test target's duplicate m
 
 ## Automated checks
 
-Final regression validation passed 124 Swift Testing tests in 15 suites, five Python builder tests, and two platform-signing checks. All four XCTest interaction scenarios also passed against the final source, covering the UIKit reader separately. The simulator run used Xcode 26 and iOS 26. The library UI scenario also checks rendered page pixels after two double taps to catch the black-page zoom failure.
+The earlier Xcode 26 / iOS 26 run passed 124 Swift Testing tests in 15 suites, five Python builder tests, two platform-signing checks, and four XCTest interaction scenarios. The release verification above supersedes those counts. The library UI scenario also checks rendered page pixels after two double taps to catch the black-page zoom failure.
 
 The Swift tests generate PDFs for horizontal and vertical text, repeated words, punctuation, mixed scripts, emoji, supplementary kanji, decomposed kana, nearby and interleaved ruby, short horizontal rows, compounds, particles, and conjugations. Reader tests control asynchronous completions to prove that old lookups cannot replace a newer selection or reopen dismissed definitions. They also check exact highlight ranges, page/document invalidation, blank margins, and bounded card placement.
 
@@ -30,11 +40,11 @@ The machine-readable [report](manga-corpus-validation.json) audits all 15 availa
 
 The audit taps every usable Japanese lexical glyph center, punctuation centers, and a reproducible grid of blank positions. It verifies exact source positions independently of the production helper, rather than comparing anagrams or trusting PDF drawing order. Body ranges must reconstruct the word in reading order, belong to the intended page, and include the tapped source glyph. Ruby ranges are checked separately. Private PDFs, rendered pages, and full extracted text stay outside Git.
 
-The final source-matched full-volume run counted 174,906 Japanese composed source characters: 174,905 resolved taps, zero unresolved taps, and zero source-mapping invariant failures. One source range has zero-width PDFKit bounds: Yotsuba volume 4, PDF page 95, UTF-16 offset 4. The strict audit exits **1** for this defect; it is not waived or removed from the denominator.
+The final source-matched full-volume run counted 174,906 Japanese composed source characters: 174,904 resolved taps, zero unresolved taps, and zero source-mapping invariant failures. Two source ranges have zero-width PDFKit bounds on macOS 27.2.1: Yotsuba volume 2 page 99, UTF-16 offset 0, and volume 4 page 95, offset 3. The strict audit exits **1** for these defects; neither is waived or removed from the denominator.
 
-The audit exercised 82,290 blank probes and 1,632 punctuation probes, with 18 overlapping punctuation centers recorded separately. The 164,486 dictionary-backed taps and 10,419 dictionary misses measure coverage, not semantic correctness. A returned dictionary match can still be inappropriate to the sentence.
+The audit exercised 82,290 blank probes and 1,632 punctuation probes, with 18 overlapping punctuation centers recorded separately. The 164,576 dictionary-backed taps and 10,328 dictionary misses measure coverage, not semantic correctness. A returned dictionary match can still be inappropriate to the sentence.
 
-Independent reviewers selected words from rendered pages across chapters in all 15 volumes. The [semantic goldens](manga-semantic-goldens.json) check **116 words and 395 constituent body-glyph taps** for full surface, exact source positions, reading, dictionary status, and contextual meaning. The name case checks a cautious name hint without a fabricated reading. These are curated semantic checks; they do not label every word on every page.
+Independent reviewers selected words from rendered pages across chapters in all 15 volumes. The [semantic goldens](manga-semantic-goldens.json) check **164 words and 515 constituent body-glyph taps** for full surface, exact source positions, reading, dictionary status, and contextual meaning. The name case checks a cautious name hint without a fabricated reading. These are curated semantic checks; they do not label every word on every page.
 
 The user's volume 1, page 36 example now groups compatible columns into bubble context before segmentation. In `あ恵那 いいとこにきた`, the case particle `に` stays separate from `きた` (dictionary form `来る`), instead of selecting `にき`. `恵那` can be labeled “Likely a name” from its address context. Its visible `えな` is absent from the embedded text, so the app includes the printed ruby geometrically without claiming to have read it.
 
@@ -50,7 +60,7 @@ Red/green tests reproduced a damaged embedded glyph joining `日本語` into `�
 
 The bubble UI scenario taps `に`, both glyphs of `きた`, and the name, checks definitions and the name hint, measures gray coverage of the body and image-only ruby, and rejects yellow pixels. The other interaction scenarios cover selection replacement, dismissal, navigation, portrait–landscape rotation, double-tap zoom, and pinch zoom.
 
-The [run record](manga-validation-run.json) binds fresh corpus and semantic reports to source, script, dictionary, golden, manifest, and PDF hashes. The validators compile production services with `-O -whole-module-optimization -num-threads 2`; those flags are recorded. The wrapper clears stale reports, checks inputs through provenance publication, and preserves strict exit statuses. Optimized and baseline binaries produced identical semantic output for all 116 reviewed words in the compiler-equivalence check.
+The [run record](manga-validation-run.json) binds fresh corpus and semantic reports to source, script, dictionary, golden, manifest, and PDF hashes. The validators compile production services with `-O -whole-module-optimization -num-threads 2`; those flags are recorded. The wrapper clears stale reports, checks inputs through provenance publication, and preserves strict exit statuses. An earlier compiler-equivalence check produced identical optimized and baseline output for its 116 reviewed words. The current 164-word release report uses the optimized compiler settings recorded with it.
 
 ## Limits
 

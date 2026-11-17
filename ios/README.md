@@ -8,7 +8,7 @@ Image-only PDFs can be read, but word lookup requires an embedded text layer. OC
 
 ## Build and test
 
-Open `ManabiManga.xcodeproj` in Xcode. The deployment target is iOS 17.6. This change was verified with Xcode 26 and an iOS 26 simulator.
+Open `ManabiManga.xcodeproj` in Xcode. The deployment target is iOS 17.6. The current build uses Xcode 27.2 and an iOS 27.2 simulator.
 
 ```sh
 xcodebuild test -project ManabiManga.xcodeproj -scheme ManabiManga \
@@ -52,6 +52,6 @@ scripts/run_manga_validation.sh /path/to/private/full-volumes \
   /path/to/private/corpus-manifest.json /tmp/manabi-validation
 ```
 
-The manifest is an array of objects with `file` (local PDF path), `source` (original filename), and optional `originalPages` (one-based page numbers for extracted samples). Full-volume PDFs for semantic checks must keep the filenames and hashes recorded in `docs/manga-semantic-goldens.json`. The wrapper rejects sources changed during the run. The reports cover all 15 available Yotsuba volumes: 3,336 pages and 116 visually reviewed words (395 glyph taps). Every usable embedded Japanese glyph center is checked for source mapping; the reviewed words provide the narrower semantic check. PDF paths in the manifest may be absolute or relative to the manifest directory. The run record binds report hashes to the checked source, dictionary, scripts, goldens, manifest, and exit statuses. Existing report files in the output directory are replaced. The current corpus exits 1 for one reviewed zero-width source rectangle; all curated semantic checks pass. See `docs/manga-source-issues.json`.
+The manifest is an array of objects with `file` (local PDF path), `source` (original filename), and optional `originalPages` (one-based page numbers for extracted samples). Full-volume PDFs for semantic checks must keep the filenames and hashes recorded in `docs/manga-semantic-goldens.json`. The wrapper rejects sources changed during the run. The reports cover all 15 available Yotsuba volumes: 3,336 pages and 164 visually reviewed words (515 glyph taps). Every usable embedded Japanese glyph center is checked for source mapping; the reviewed words provide the narrower semantic check. PDF paths in the manifest may be absolute or relative to the manifest directory. The run record binds report hashes to the checked source, dictionary, scripts, goldens, manifest, and exit statuses. Existing report files in the output directory are replaced. The current corpus exits 1 for two zero-width source rectangles on macOS 27.2.1 PDFKit; all curated semantic checks pass. See `docs/manga-source-issues.json`.
 
 For the optional interaction UI scenarios, create `.seed-reader-ui` alongside `.seed-library` and run `LocalMangaCorpusTests` before `ManabiMangaUITests`. This seeds a two-page reader PDF, a bubble fixture with image-only furigana, and disposable library documents for scrolling, opening, and swipe deletion. The reader checks definitions and highlight pixels through replacement, dismissal, page changes, rotation, and zoom. Manga files, page images, and full extracted text stay outside Git.

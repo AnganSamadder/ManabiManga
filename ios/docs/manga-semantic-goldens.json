@@ -717,6 +717,26 @@
           "surface": "思うー",
           "sourceRanges": [
             [
+              67,
+              1
+            ],
+            [
+              71,
+              1
+            ],
+            [
+              73,
+              1
+            ]
+          ],
+          "headwords": [
+            "思う"
+          ],
+          "reading": "おもう",
+          "glossContains": "to think",
+          "requirePrimary": true,
+          "previousSourceRanges": [
+            [
               60,
               1
             ],
@@ -729,12 +749,7 @@
               1
             ]
           ],
-          "headwords": [
-            "思う"
-          ],
-          "reading": "おもう",
-          "glossContains": "to think",
-          "requirePrimary": true
+          "sourceRangeVerification": "Rendered page and exact glyph positions rechecked on macOS 27.2.1 PDFKit; the source PDF hash is unchanged."
         },
         {
           "page": 24,
@@ -2399,11 +2414,11 @@
           "surface": "水道",
           "sourceRanges": [
             [
-              16,
+              12,
               1
             ],
             [
-              18,
+              14,
               1
             ]
           ],
@@ -2412,7 +2427,18 @@
           "headwords": [
             "水道"
           ],
-          "requirePrimary": true
+          "requirePrimary": true,
+          "previousSourceRanges": [
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ]
+          ],
+          "sourceRangeVerification": "Rendered page and exact glyph positions rechecked on macOS 27.2.1 PDFKit; the source PDF hash is unchanged."
         },
         {
           "page": 18,
