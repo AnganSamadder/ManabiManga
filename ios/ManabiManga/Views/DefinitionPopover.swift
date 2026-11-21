@@ -62,72 +62,83 @@ struct DefinitionPopoverContainer: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Close definition")
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        switch result.status {
-                        case .found:
-                            ForEach(([result] + result.alternatives).map(DefinitionEntry.init)) { entry in
-                                if !result.alternatives.isEmpty {
-                                    if entry.id != DefinitionEntry(result).id { Divider() }
-                                    Text(entry.result.word)
-                                        .font(.system(size: fontSize.baseFontSize, weight: .semibold))
-                                        .accessibilityIdentifier("definition.entry.headword")
-                                    if entry.result.reading != entry.result.word {
-                                        Text(entry.result.reading)
-                                            .font(.system(size: fontSize.baseFontSize))
-                                            .foregroundStyle(definitionDetailColor)
-                                            .accessibilityIdentifier("definition.entry.reading")
-                                    }
-                                }
-                                ForEach(entry.senses) { sense in
-                                    GlossView(gloss: sense.gloss, index: sense.number, fontSize: fontSize.baseFontSize)
-                                }
-                            }
-                        case .notFound:
-                            Text("No dictionary entry found for this word.")
-                        case .likelyName:
-                            Text("Likely a name")
-                                .font(.system(size: fontSize.baseFontSize, weight: .semibold))
-                                .accessibilityIdentifier("definition.likely-name")
-                            if !result.reading.isEmpty {
-                                Text("Reading from furigana")
-                                    .font(.caption)
-                                    .foregroundStyle(definitionDetailColor)
-                            }
-                            Text("The surrounding dialogue suggests a name. No ordinary-word dictionary entry was found.")
-                        case .unavailable:
-                            Text("The bundled dictionary could not be opened.")
-                        }
-                        if result.status != .likelyName {
-                            Divider()
-                        }
-                        if result.status != .likelyName && result.source == .local {
-                            Text("JMdict data from EDRDG")
-                                .font(.caption)
-                                .foregroundStyle(definitionDetailColor)
-                            Link("Dictionary licence", destination: URL(string: "https://www.edrdg.org/edrdg/licence.html")!)
-                                .font(.caption)
-                        } else if result.status != .likelyName {
-                            Text("System Dictionary")
-                                .font(.caption)
-                                .foregroundStyle(definitionDetailColor)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+                ViewThatFits(in: .vertical) {
+                    senses.fixedSize(horizontal: false, vertical: true)
+                    scrollableSenses
                 }
-                .accessibilityIdentifier("definition.senses")
             }
             .padding(12)
-            .frame(width: placement.frame.width, height: placement.frame.height)
+            .frame(width: placement.frame.width)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
             }
             .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
-            .position(x: placement.frame.midX, y: placement.frame.midY)
             .accessibilityIdentifier("definition.card")
+            .frame(width: placement.frame.width, height: placement.frame.height, alignment: placement.alignment)
+            .position(x: placement.frame.midX, y: placement.frame.midY)
         }
+    }
+
+    private var scrollableSenses: some View {
+        ScrollView { senses }
+            .accessibilityIdentifier("definition.senses")
+    }
+
+    private var senses: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch result.status {
+            case .found:
+                ForEach(([result] + result.alternatives).map(DefinitionEntry.init)) { entry in
+                    if !result.alternatives.isEmpty {
+                        if entry.id != DefinitionEntry(result).id { Divider() }
+                        Text(entry.result.word)
+                            .font(.system(size: fontSize.baseFontSize, weight: .semibold))
+                            .accessibilityIdentifier("definition.entry.headword")
+                        if entry.result.reading != entry.result.word {
+                            Text(entry.result.reading)
+                                .font(.system(size: fontSize.baseFontSize))
+                                .foregroundStyle(definitionDetailColor)
+                                .accessibilityIdentifier("definition.entry.reading")
+                        }
+                    }
+                    ForEach(entry.senses) { sense in
+                        GlossView(gloss: sense.gloss, index: sense.number, fontSize: fontSize.baseFontSize)
+                    }
+                }
+            case .notFound:
+                Text("No dictionary entry found for this word.")
+            case .likelyName:
+                Text("Likely a name")
+                    .font(.system(size: fontSize.baseFontSize, weight: .semibold))
+                    .accessibilityIdentifier("definition.likely-name")
+                if !result.reading.isEmpty {
+                    Text("Reading from furigana")
+                        .font(.caption)
+                        .foregroundStyle(definitionDetailColor)
+                }
+                Text("The surrounding dialogue suggests a name. No ordinary-word dictionary entry was found.")
+            case .unavailable:
+                Text("The bundled dictionary could not be opened.")
+            }
+            if result.status != .likelyName {
+                Divider()
+            }
+            if result.status != .likelyName && result.source == .local {
+                Text("JMdict data from EDRDG")
+                    .font(.caption)
+                    .foregroundStyle(definitionDetailColor)
+                Link("Dictionary licence", destination: URL(string: "https://www.edrdg.org/edrdg/licence.html")!)
+                    .font(.caption)
+            } else if result.status != .likelyName {
+                Text("System Dictionary")
+                    .font(.caption)
+                    .foregroundStyle(definitionDetailColor)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -156,6 +167,7 @@ private struct DefinitionSense: Identifiable {
 /// Keeps the card in the reader's coordinate space, on the roomier side of the word.
 struct DefinitionCardPlacement {
     let frame: CGRect
+    let alignment: Alignment
 
     init(size: CGSize, anchor: CGRect) {
         let margin: CGFloat = 12
@@ -178,6 +190,7 @@ struct DefinitionCardPlacement {
             let sideX = left ? visibleAnchor.minX - gap - sideWidth : visibleAnchor.maxX + gap
             let sideY = min(max(margin, visibleAnchor.midY - sideHeight / 2), max(margin, size.height - margin - sideHeight))
             frame = CGRect(x: sideX, y: sideY, width: sideWidth, height: sideHeight)
+            alignment = .center
             return
         }
         if availableHeight < 160 {
@@ -187,6 +200,7 @@ struct DefinitionCardPlacement {
             frame = CGRect(x: max(margin, (size.width - width) / 2),
                            y: max(margin, size.height - margin - fallbackHeight),
                            width: width, height: fallbackHeight)
+            alignment = .bottom
             return
         }
         let height = min(360, availableHeight)
@@ -194,8 +208,10 @@ struct DefinitionCardPlacement {
         let y: CGFloat
         if hasAnchor {
             y = above ? visibleAnchor.minY - gap - height : visibleAnchor.maxY + gap
+            alignment = above ? .bottom : .top
         } else {
             y = max(margin, size.height - margin - height)
+            alignment = .bottom
         }
         frame = CGRect(x: x, y: y, width: width, height: height)
     }

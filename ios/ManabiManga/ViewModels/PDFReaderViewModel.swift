@@ -14,13 +14,22 @@ import Combine
 class PDFReaderViewModel: ObservableObject {
     @Published var currentPage: Int = 0 {
         didSet {
-            if currentPage != oldValue { dismissPopover() }
+            if currentPage != oldValue {
+                viewportMemory.cancelPendingNavigation()
+                dismissPopover()
+            }
         }
     }
     @Published var zoomLevel: CGFloat = 1.0
+    @Published private(set) var firstPageLayout: MangaFirstPageLayout = .rightHandPage
     @Published var pdfDocument: PDFDocument? {
         didSet {
-            if pdfDocument !== oldValue { dismissPopover() }
+            if pdfDocument !== oldValue {
+                firstPageLayout = firstPageLayoutOverride
+                    ?? .automatic(firstPageLabel: pdfDocument.flatMap { $0.pageCount > 0 ? $0.page(at: 0)?.label : nil })
+                viewportMemory.setDocument(pdfDocument)
+                dismissPopover()
+            }
         }
     }
     @Published var isLoading = false
@@ -32,11 +41,14 @@ class PDFReaderViewModel: ObservableObject {
     @Published var isLookingUp = false
     @Published var wordAnchorBounds: CGRect = .zero
     
+    let viewportMemory = ReaderViewportMemory()
     let document: Document
     private let documentService: DocumentService
     private let tokenizerService: TokenizerService
     private let dictionaryService: DictionaryService
     private let settingsService: SettingsService
+    private let firstPageLayoutDefaults: UserDefaults
+    private let firstPageLayoutKey: String
     private var cancellables = Set<AnyCancellable>()
     private var saveTask: Task<Void, Never>?
     private var lookupTask: Task<Void, Never>?
@@ -45,22 +57,30 @@ class PDFReaderViewModel: ObservableObject {
     var popoverFontSize: PopoverFontSize {
         settingsService.popoverFontSize
     }
+
+    private var firstPageLayoutOverride: MangaFirstPageLayout? {
+        firstPageLayoutDefaults.string(forKey: firstPageLayoutKey).flatMap(MangaFirstPageLayout.init(rawValue:))
+    }
     
     init(document: Document, 
          documentService: DocumentService = DocumentServiceImpl(),
          tokenizerService: TokenizerService? = nil,
          dictionaryService: DictionaryService = DictionaryServiceImpl.shared,
-         settingsService: SettingsService = SettingsServiceImpl()) {
+         settingsService: SettingsService = SettingsServiceImpl(),
+         firstPageLayoutDefaults: UserDefaults = .standard) {
         self.document = document
         self.documentService = documentService
         self.tokenizerService = tokenizerService ?? TokenizerServiceImpl(dictionary: dictionaryService)
         self.dictionaryService = dictionaryService
         self.settingsService = settingsService
+        self.firstPageLayoutDefaults = firstPageLayoutDefaults
+        self.firstPageLayoutKey = "reader.firstPageLayout.\(document.id.uuidString)"
         
         // Initialize with saved reading position
         self.currentPage = Int(document.currentPage)
         let savedZoom = CGFloat(document.zoomLevel)
         self.zoomLevel = savedZoom.isFinite && savedZoom > 0 ? savedZoom : 1.0
+        self.firstPageLayout = firstPageLayoutOverride ?? .rightHandPage
         
         // Observe changes to save reading position
         setupObservers()
@@ -87,6 +107,11 @@ class PDFReaderViewModel: ObservableObject {
     
     // MARK: - Actions
     
+    func setFirstPageLayout(_ layout: MangaFirstPageLayout) {
+        firstPageLayoutDefaults.set(layout.rawValue, forKey: firstPageLayoutKey)
+        if firstPageLayout != layout { firstPageLayout = layout }
+    }
+
     func loadPDF() async {
         isLoading = true
         errorMessage = nil
@@ -104,6 +129,7 @@ class PDFReaderViewModel: ObservableObject {
                 throw PDFError.invalidPDF
             }
             
+            currentPage = min(max(0, currentPage), max(0, pdfDoc.pageCount - 1))
             self.pdfDocument = pdfDoc
             isLoading = false
             
@@ -172,6 +198,11 @@ class PDFReaderViewModel: ObservableObject {
         }
         lookupTask = task
         return task
+    }
+
+    func saveCurrentPosition() {
+        guard pdfDocument != nil else { return }
+        saveReadingPosition(page: currentPage, zoom: zoomLevel)
     }
 
     func dismissPopover() {

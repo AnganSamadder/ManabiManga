@@ -73,7 +73,7 @@ struct PDFWordHighlightTests {
 
     @Test(arguments: ["dismiss", "page", "stop", "outside"])
     func selectionOverlayIsRemovedWhenReadingContextEnds(_ action: String) throws {
-        let fixture = try HighlightFixture()
+        let fixture = try HighlightFixture(precedingBlankPage: action == "page")
         var wrapper = fixture.wrapper
         let coordinator = wrapper.makeCoordinator()
         defer { coordinator.stopTrackingSelection() }
@@ -85,6 +85,7 @@ struct PDFWordHighlightTests {
             coordinator.parent = wrapper
             coordinator.updateSelection(in: fixture.view)
         case "page":
+            fixture.view.go(to: try #require(fixture.document.page(at: 0)))
             coordinator.handlePageChanged(Notification(name: .PDFViewPageChanged, object: fixture.view))
         case "outside":
             coordinator.handleTap(at: CGPoint(x: -100, y: -100), in: fixture.view)
@@ -93,6 +94,309 @@ struct PDFWordHighlightTests {
         }
         #expect(fixture.view.subviews.contains { $0.accessibilityIdentifier == "reader.word-highlight" } == false)
         #expect(fixture.view.highlightedSelections?.isEmpty != false)
+    }
+
+    @Test func samePageNotificationKeepsTheSelection() async throws {
+        let fixture = try HighlightFixture()
+        var wrapper = fixture.wrapper
+        var pageChanges = 0
+        wrapper.onPageChange = { pageChanges += 1 }
+        let coordinator = wrapper.makeCoordinator()
+        defer { coordinator.stopTrackingSelection() }
+        coordinator.updateSelection(in: fixture.view)
+        let overlay = try #require(fixture.view.subviews.first { $0.accessibilityIdentifier == "reader.word-highlight" })
+
+        coordinator.handlePageChanged(Notification(name: .PDFViewPageChanged, object: fixture.view))
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(overlay.superview === fixture.view)
+        #expect(pageChanges == 0)
+    }
+
+    @Test(arguments: [0, 90])
+    func fixedLeafUsesSourcePageForLookupAndHighlight(rotation: Int) throws {
+        let fixture = try HighlightFixture(rotation: rotation, precedingBlankPage: true)
+        var tappedPage: PDFPage?
+        var tappedPoint: CGPoint?
+        var wrapper = fixture.wrapper
+        wrapper.fixedPageIndex = 1
+        wrapper.onWordTap = { point, page in
+            tappedPoint = point
+            tappedPage = page
+        }
+        let coordinator = wrapper.makeCoordinator()
+        let view = PDFViewWrapper.ReaderPDFView(frame: fixture.view.frame)
+        coordinator.updateView(view, with: wrapper)
+        defer { PDFViewWrapper.dismantleUIView(view, coordinator: coordinator) }
+        view.layoutIfNeeded()
+        coordinator.updateSelection(in: view)
+
+        let displayedPage = try #require(view.currentPage)
+        #expect(view.document?.pageCount == 1)
+        #expect(view.isUsingPageViewController == false)
+        #expect(view.canGoToNextPage == false)
+        #expect(view.canGoToPreviousPage == false)
+        #expect(fixture.document.pageCount == 2)
+        #expect(fixture.page.document === fixture.document)
+        #expect(displayedPage !== fixture.page)
+        #expect(displayedPage.rotation == fixture.page.rotation)
+        #expect(displayedPage.bounds(for: .cropBox) == fixture.page.bounds(for: .cropBox))
+
+        let overlay = try #require(view.subviews.first { $0.accessibilityIdentifier == "reader.word-highlight" })
+        let path = try #require((overlay.layer as? CAShapeLayer)?.path)
+        let visual = view.convert(fixture.visualBounds, from: displayedPage)
+        #expect(path.boundingBoxOfPath == visual.insetBy(dx: -3, dy: -3))
+        coordinator.handleTap(at: CGPoint(x: visual.midX, y: visual.midY), in: view)
+        #expect(tappedPage === fixture.page)
+        let sourcePoint = try #require(tappedPoint)
+        #expect(abs(sourcePoint.x - fixture.visualBounds.midX) < 0.01)
+        #expect(abs(sourcePoint.y - fixture.visualBounds.midY) < 0.01)
+    }
+
+    @Test func fixedLeafZoomFocusesTheLeafWithoutPublishingReadingPosition() async throws {
+        let fixture = try HighlightFixture(precedingBlankPage: true)
+        var pageWrites = 0
+        var zoomWrites = 0
+        var focusCount = 0
+        var pageChanges = 0
+        let wrapper = PDFViewWrapper(
+            document: fixture.document,
+            currentPage: Binding(get: { 0 }, set: { _ in pageWrites += 1 }),
+            zoomLevel: Binding(get: { 1 }, set: { _ in zoomWrites += 1 }),
+            fixedPageIndex: 1,
+            onPageChange: { pageChanges += 1 },
+            onLeafFocus: { focusCount += 1 }
+        )
+        let coordinator = wrapper.makeCoordinator()
+        let view = PDFViewWrapper.ReaderPDFView(frame: fixture.view.frame)
+        coordinator.updateView(view, with: wrapper)
+        defer { PDFViewWrapper.dismantleUIView(view, coordinator: coordinator) }
+        view.layoutIfNeeded()
+        let fit = view.scaleFactor
+        try #require(fit > 0)
+        let gesture = UITapGestureRecognizer()
+        view.addGestureRecognizer(gesture)
+        coordinator.handleDoubleTap(gesture)
+        #expect(view.scaleFactor > fit * 1.5)
+        #expect(focusCount == 1)
+        coordinator.handlePageChanged(Notification(name: .PDFViewPageChanged, object: view))
+        coordinator.handleScaleChanged(Notification(name: .PDFViewScaleChanged, object: view))
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(pageWrites == 0)
+        #expect(zoomWrites == 0)
+        #expect(pageChanges == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func pendingNativeNavigationExpiresOnModeSwitchOrDetach(detach: Bool) async throws {
+        let fixture = try HighlightFixture(precedingBlankPage: true)
+        var pageWrites = 0
+        var wrapper = PDFViewWrapper(document: fixture.document,
+                                     currentPage: Binding(get: { 0 }, set: { _ in pageWrites += 1 }),
+                                     zoomLevel: .constant(1))
+        let coordinator = wrapper.makeCoordinator()
+        let view = PDFViewWrapper.ReaderPDFView(frame: fixture.view.frame)
+        coordinator.updateView(view, with: wrapper)
+        view.layoutIfNeeded()
+        view.go(to: fixture.page)
+        try #require(view.currentPage === fixture.page)
+        coordinator.handlePageChanged(Notification(name: .PDFViewPageChanged, object: view))
+        if detach {
+            PDFViewWrapper.dismantleUIView(view, coordinator: coordinator)
+        } else {
+            wrapper.fixedPageIndex = 0
+            coordinator.updateView(view, with: wrapper)
+        }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(pageWrites == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func focusedViewportSurvivesHandoffInEitherViewLifecycleOrder(incomingFirst: Bool) async throws {
+        let fixture = try HighlightFixture(rotation: 90, precedingBlankPage: true)
+        let memory = ReaderViewportMemory()
+        memory.setDocument(fixture.document)
+        let native = PDFViewWrapper(document: fixture.document, currentPage: .constant(1),
+                                    zoomLevel: .constant(1), viewportMemory: memory)
+        var leaf = native
+        leaf.fixedPageIndex = 1
+
+        let source = PDFViewWrapper.ReaderPDFView(frame: CGRect(x: 0, y: 0, width: 360, height: 450))
+        let sourceCoordinator = leaf.makeCoordinator()
+        sourceCoordinator.updateView(source, with: leaf)
+        source.layoutIfNeeded()
+        let sourcePage = try #require(source.currentPage)
+        let target = CGPoint(x: 210, y: 330)
+        source.restoreViewport(.init(zoom: 3, center: target), on: sourcePage)
+        source.layoutIfNeeded()
+        let actualCenter = source.convert(CGPoint(x: source.bounds.midX, y: source.bounds.midY), to: sourcePage)
+        #expect(abs(actualCenter.x - target.x) < 2)
+        #expect(abs(actualCenter.y - target.y) < 2)
+
+        var adjacent = leaf
+        adjacent.fixedPageIndex = 0
+        let adjacentView = PDFViewWrapper.ReaderPDFView(frame: source.frame)
+        let adjacentCoordinator = adjacent.makeCoordinator()
+        adjacentCoordinator.updateView(adjacentView, with: adjacent)
+        adjacentView.layoutIfNeeded()
+        #expect(abs(adjacentView.scaleFactor - adjacentView.scaleFactorForSizeToFit) < 0.05)
+
+        if !incomingFirst { PDFViewWrapper.dismantleUIView(source, coordinator: sourceCoordinator) }
+        let recipient = PDFViewWrapper.ReaderPDFView(frame: CGRect(x: 0, y: 0, width: 310, height: 350))
+        let host = UIViewController()
+        let window = UIWindow(frame: recipient.bounds)
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.addSubview(recipient)
+        let recipientCoordinator = native.makeCoordinator()
+        recipientCoordinator.updateView(recipient, with: native)
+        recipient.layoutIfNeeded()
+        if incomingFirst { PDFViewWrapper.dismantleUIView(source, coordinator: sourceCoordinator) }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(recipient.currentPage === fixture.page)
+        #expect(abs(recipient.scaleFactor / recipient.scaleFactorForSizeToFit - 3) < 0.05)
+        let restoredCenter = recipient.convert(CGPoint(x: recipient.bounds.midX, y: recipient.bounds.midY), to: fixture.page)
+        #expect(abs(restoredCenter.x - actualCenter.x) < 2)
+        #expect(abs(restoredCenter.y - actualCenter.y) < 2)
+
+        PDFViewWrapper.dismantleUIView(recipient, coordinator: recipientCoordinator)
+        PDFViewWrapper.dismantleUIView(adjacentView, coordinator: adjacentCoordinator)
+        let replacement = try HighlightFixture(precedingBlankPage: true)
+        memory.setDocument(replacement.document)
+        let newDocument = PDFViewWrapper(document: replacement.document, currentPage: .constant(1),
+                                         zoomLevel: .constant(1), fixedPageIndex: 1, viewportMemory: memory)
+        let replacementView = PDFViewWrapper.ReaderPDFView(frame: source.frame)
+        let replacementCoordinator = newDocument.makeCoordinator()
+        replacementCoordinator.updateView(replacementView, with: newDocument)
+        replacementView.layoutIfNeeded()
+        defer { PDFViewWrapper.dismantleUIView(replacementView, coordinator: replacementCoordinator) }
+        #expect(abs(replacementView.scaleFactor - replacementView.scaleFactorForSizeToFit) < 0.05)
+    }
+
+    @Test(arguments: [false, true])
+    func temporaryTabletopClampingPreservesUprightCenter(panVertically: Bool) async throws {
+        let fixture = try HighlightFixture()
+        let memory = ReaderViewportMemory()
+        memory.setDocument(fixture.document)
+        let wrapper = PDFViewWrapper(document: fixture.document, currentPage: .constant(0),
+                                     zoomLevel: .constant(1), viewportMemory: memory)
+        let host = UIViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        func open(_ size: CGSize) -> (PDFViewWrapper.ReaderPDFView, PDFViewWrapper.Coordinator) {
+            let view = PDFViewWrapper.ReaderPDFView(frame: CGRect(origin: .zero, size: size))
+            host.view.addSubview(view)
+            let coordinator = wrapper.makeCoordinator()
+            coordinator.updateView(view, with: wrapper)
+            return (view, coordinator)
+        }
+
+        func settleLayout(_ view: PDFView) async {
+            view.layoutIfNeeded()
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
+
+        func center(_ view: PDFView) -> CGPoint {
+            view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: fixture.page)
+        }
+
+        let uprightSize = CGSize(width: 300, height: 580)
+        let (upright, uprightCoordinator) = open(uprightSize)
+        let target = CGPoint(x: 130, y: 290)
+        upright.restoreViewport(.init(zoom: 2, center: target), on: fixture.page)
+        await settleLayout(upright)
+        let original = center(upright)
+        try #require(abs(original.x - target.x) < 2)
+        PDFViewWrapper.dismantleUIView(upright, coordinator: uprightCoordinator)
+        upright.removeFromSuperview()
+
+        let (tabletop, tabletopCoordinator) = open(CGSize(width: 390, height: 180))
+        await settleLayout(tabletop)
+        let displayedWidth = tabletop.convert(fixture.page.bounds(for: .cropBox), from: fixture.page).width
+        try #require(displayedWidth < tabletop.bounds.width)
+        try #require(abs(center(tabletop).x - original.x) > 30)
+        #expect(abs(tabletop.scaleFactor / tabletop.scaleFactorForSizeToFit - 2) < 0.05)
+        var expectedY = original.y
+        if panVertically {
+            let middle = CGPoint(x: tabletop.bounds.midX, y: tabletop.bounds.midY)
+            var ancestor = tabletop.hitTest(middle, with: nil)
+            while let view = ancestor {
+                if let scroll = view as? UIScrollView, scroll.maximumZoomScale > scroll.minimumZoomScale { break }
+                ancestor = view.superview
+            }
+            let scroll = try #require(ancestor as? UIScrollView)
+            let inset = scroll.adjustedContentInset
+            let minY = -inset.top
+            let maxY = scroll.contentSize.height - scroll.bounds.height + inset.bottom
+            let delta: CGFloat = maxY - scroll.contentOffset.y > scroll.contentOffset.y - minY ? 36 : -36
+            let offset = CGPoint(x: scroll.contentOffset.x, y: scroll.contentOffset.y + delta)
+            try #require((minY...maxY).contains(offset.y))
+            tabletop.beginViewportPan()
+            scroll.setContentOffset(offset, animated: false)
+            expectedY = center(tabletop).y
+            try #require(abs(expectedY - original.y) > 20)
+        }
+        PDFViewWrapper.dismantleUIView(tabletop, coordinator: tabletopCoordinator)
+        tabletop.removeFromSuperview()
+
+        let (returned, returnedCoordinator) = open(uprightSize)
+        defer { PDFViewWrapper.dismantleUIView(returned, coordinator: returnedCoordinator) }
+        await settleLayout(returned)
+        #expect(abs(returned.scaleFactor / returned.scaleFactorForSizeToFit - 2) < 0.05)
+        #expect(abs(center(returned).x - original.x) < 2)
+        #expect(abs(center(returned).y - expectedY) < 2)
+    }
+
+    @Test(arguments: ["fold", "external override", "replaced document", "unconfirmed page"])
+    func sharedNavigationCommitsOnlyConfirmedCurrentDocumentTurns(event: String) async throws {
+        let fixture = try HighlightFixture(precedingBlankPage: true)
+        let memory = ReaderViewportMemory()
+        memory.setDocument(fixture.document)
+        var current = 0
+        var changes = 0
+        let binding = Binding(get: { current }, set: {
+            current = $0
+            memory.cancelPendingNavigation()
+        })
+        let wrapper = PDFViewWrapper(document: fixture.document, currentPage: binding, zoomLevel: .constant(1),
+                                     viewportMemory: memory, onPageChange: { changes += 1 })
+        let coordinator = wrapper.makeCoordinator()
+        let view = PDFViewWrapper.ReaderPDFView(frame: fixture.view.frame)
+        coordinator.updateView(view, with: wrapper)
+        view.layoutIfNeeded()
+        view.go(to: fixture.page)
+        try #require(view.currentPage === fixture.page)
+        coordinator.handlePageChanged(Notification(name: .PDFViewPageChanged, object: view))
+        switch event {
+        case "external override":
+            binding.wrappedValue = 1
+            binding.wrappedValue = 0
+        case "replaced document":
+            memory.setDocument(PDFDocument())
+        case "unconfirmed page":
+            view.go(to: try #require(fixture.document.page(at: 0)))
+        default:
+            break
+        }
+        PDFViewWrapper.dismantleUIView(view, coordinator: coordinator)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(current == (event == "fold" ? 1 : 0))
+        #expect(changes == (event == "fold" ? 1 : 0))
     }
 }
 
@@ -104,13 +408,14 @@ private struct HighlightFixture {
     let visualBounds: CGRect
     let view: PDFView
 
-    init(rotation: Int = 0) throws {
+    init(rotation: Int = 0, precedingBlankPage: Bool = false) throws {
         let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 400, height: 600)).pdfData { context in
+            if precedingBlankPage { context.beginPage() }
             context.beginPage()
             ("日本" as NSString).draw(at: CGPoint(x: 100, y: 120), withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
         }
         document = try #require(PDFDocument(data: data))
-        page = try #require(document.page(at: 0))
+        page = try #require(document.page(at: precedingBlankPage ? 1 : 0))
         selection = try #require(document.findString("日本", withOptions: []).first)
         let body = selection.bounds(for: page)
         // The tokenizer supplies a visual fragment enclosing body and its small ruby.
@@ -134,6 +439,7 @@ private struct HighlightFixture {
     }
 
     var wrapper: PDFViewWrapper {
-        PDFViewWrapper(document: document, currentPage: .constant(0), zoomLevel: .constant(1), selectedWord: word())
+        PDFViewWrapper(document: document, currentPage: .constant(document.index(for: page)),
+                       zoomLevel: .constant(1), selectedWord: word())
     }
 }
