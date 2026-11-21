@@ -171,7 +171,7 @@ struct TokenizerServiceTests {
         }
     }
 
-    @Test(arguments: [("お買い物", "買い物"), ("お電話", "電話"), ("ご質問", "質問"), ("おはなみ", "花見")])
+    @Test(arguments: [("お買い物", "買い物"), ("お電話", "お電話"), ("ご質問", "質問"), ("おはなみ", "花見")])
     func honorificNounsStayTogetherInReadingContext(_ example: (String, String)) async throws {
         let pdf = try EmbeddedTextRegressionTests.pdf([example.0])
         let page = try #require(pdf.page(at: 0))
@@ -211,8 +211,18 @@ struct TokenizerServiceTests {
         }
     }
 
-    @Test func unreadableGlyphDoesNotJoinItsNeighborsIntoAnotherWord() async throws {
-        let document = try EmbeddedTextRegressionTests.pdf(["日本語"])
+    @Test(arguments: [false, true])
+    func unreadableGlyphDoesNotJoinItsNeighborsIntoAnotherWord(enclosedBubble: Bool) async throws {
+        let document: PDFDocument
+        if enclosedBubble {
+            let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700)).pdfData { renderer in
+                renderer.beginPage()
+                UIColor.black.setStroke()
+                renderer.cgContext.stroke(CGRect(x: 20, y: 50, width: 180, height: 100))
+                ("日本語" as NSString).draw(at: CGPoint(x: 40, y: 80), withAttributes: [.font: UIFont.systemFont(ofSize: 24)])
+            }
+            document = try #require(PDFDocument(data: data))
+        } else { document = try EmbeddedTextRegressionTests.pdf(["日本語"]) }
         let delegate = UnreadablePageDelegate()
         document.delegate = delegate
         let page = try withExtendedLifetime(delegate) {

@@ -29,7 +29,68 @@ struct Gloss: Sendable {
 }
 
 enum DictionarySource: Sendable { case system, local }
-enum DictionaryStatus: Sendable { case found, notFound, unavailable }
+enum DictionaryStatus: Sendable { case found, notFound, unavailable, likelyName }
+
+/// A contextual hint for a missing entry, never a dictionary definition or a guessed reading.
+enum JapaneseNameEvidence {
+    static func likelyName(surface: String, annotationReading: String?, context: String?) -> DictionaryResult? {
+        // A kanji pair alone is not evidence of a name. Require a short, whole
+        // kanji token plus a bounded call or personal honorific in its context.
+        // Japanese name tagging is not available on every supported OS, so this
+        // hint does not depend on an optional or downloaded language model.
+        guard (2...4).contains(surface.count), surface.unicodeScalars.first?.value != 0x3005,
+              surface.unicodeScalars.allSatisfy(isNameScalar),
+              let context, context.count <= 600, !context.isEmpty else { return nil }
+        var searchStart = context.startIndex
+        while searchStart < context.endIndex,
+              let range = context.range(of: surface, range: searchStart..<context.endIndex) {
+            let before = context[..<range.lowerBound]
+            let after = context[range.upperBound...]
+            let attachedKanji = before.last.map { $0.unicodeScalars.contains(where: isNameScalar) } ?? false
+            if !attachedKanji && (hasHonorific(after) || isCall(before: before, after: after)) {
+                return DictionaryResult(word: surface, reading: sourceReading(annotationReading),
+                                        glosses: [], source: .local, status: .likelyName)
+            }
+            searchStart = range.upperBound
+        }
+        return nil
+    }
+
+    private static func isNameScalar(_ scalar: Unicode.Scalar) -> Bool {
+        (0x3400...0x9FFF).contains(scalar.value) || (0xF900...0xFAFF).contains(scalar.value)
+            || (0x20000...0x323AF).contains(scalar.value) || scalar.value == 0x3005
+    }
+
+    private static func hasHonorific(_ suffix: Substring) -> Bool {
+        for honorific in ["さん", "ちゃん", "くん", "君", "様", "さま", "氏"] where suffix.hasPrefix(honorific) {
+            let remainder = suffix.dropFirst(honorific.count)
+            guard let next = remainder.first else { return true }
+            if next.isWhitespace || "はがをにへとでものや、。！？!?「」『』（）(),".contains(next) { return true }
+        }
+        return false
+    }
+
+    private static func isCall(before: Substring, after: Substring) -> Bool {
+        // Preserve the boundary following the name: あ恵那<space>… is a call,
+        // but あ恵那市… must not classify the partial place-name as a person.
+        if let next = after.first, !next.isWhitespace, !"、。！？!?」』）,…)".contains(next) { return false }
+        let preceding = before.filter { !$0.isWhitespace }
+        let clause = preceding.split(whereSeparator: { "。！？!?」』".contains($0) }).last.map(String.init) ?? ""
+        let call = clause.trimmingCharacters(in: CharacterSet(charactersIn: "「『（(、,"))
+        return ["あ", "ああ", "おい", "おーい", "ねえ", "ねぇ", "やあ", "こら", "ほら"].contains(call)
+    }
+
+    private static func sourceReading(_ reading: String?) -> String {
+        guard let reading else { return "" }
+        let kana = reading.components(separatedBy: .whitespacesAndNewlines).joined()
+            .precomposedStringWithCanonicalMapping
+        guard (1...16).contains(kana.count), kana.contains(where: { $0 != "ー" }), kana.unicodeScalars.allSatisfy({
+            (0x3041...0x3096).contains($0.value) || (0x30A1...0x30FA).contains($0.value)
+                || $0.value == 0x30FC
+        }) else { return "" }
+        return kana
+    }
+}
 
 /// A dictionary match for an exact UTF-16 range of the unmodified input.
 /// Keep `result` with the selection: looking its lemma up again can choose a
@@ -179,6 +240,14 @@ actor DictionaryServiceImpl: DictionaryService {
         // A known irregular paradigm is more specific evidence than applying a
         // generic suffix to the same spelling. Keep competing roots available.
         if lhs.usesIrregularParadigm != rhs.usesIrregularParadigm { return lhs.usesIrregularParadigm }
+        // Prefer a direct conjugation over an additional potential/passive
+        // interpretation when dictionary priority is equal. Keep both meanings.
+        if lhs.inflectionSteps != rhs.inflectionSteps { return lhs.inflectionSteps < rhs.inflectionSteps }
+        // For a conjugated kana surface, a normally-kana dictionary sense
+        // beats a literary homophone. Exact uninflected words retain the usual
+        // general-vocabulary preference (e.g. あいす resolves to 愛, not 藍).
+        if lhs.inflectionSteps > 0, rhs.inflectionSteps > 0,
+           lhs.isPreferredKanaForm != rhs.isPreferredKanaForm { return lhs.isPreferredKanaForm }
         // ichi1 marks general vocabulary. News frequency alone over-promotes
         // specialized homophones in dialogue (e.g. naval mines over dislike).
         if lhs.isGeneralVocabulary != rhs.isGeneralVocabulary { return lhs.isGeneralVocabulary }
@@ -204,15 +273,12 @@ actor DictionaryServiceImpl: DictionaryService {
                 return match
             })
         }
-        return matches.sorted {
-            if $0.inflectionSteps != $1.inflectionSteps { return $0.inflectionSteps < $1.inflectionSteps }
-            return Self.ranksBefore($0, $1)
-        }
+        return matches.sorted(by: Self.ranksBefore)
     }
 
     /// Remove at most two added long-vowel marks, and only after the full surface
-    /// failed lookup. Require grammatical inflection evidence in the remainder:
-    /// a mere noun match can turn an unknown name such as ハリー into ハリ.
+    /// failed lookup. Require inflection evidence or a kanji-written verb/
+    /// adjective base: a mere noun match can turn a name such as ハリー into ハリ.
     private func resolveEmphaticEnding(_ term: String) -> [ResolvedMatch] {
         var stem = term
         for _ in 0..<2 {
@@ -221,6 +287,17 @@ actor DictionaryServiceImpl: DictionaryService {
             guard stem.contains(where: { $0 != "ー" }) else { break }
             let matches = resolveInflections(stem)
             if !matches.isEmpty { return matches }
+            // Written kanji distinguishes this from speculative kana/name
+            // shortening. Use exact entries and inflecting POS, excluding bare
+            // suru nouns (vs), na-adjectives, and transitivity-only labels.
+            if stem.range(of: "\\p{Han}", options: .regularExpression) != nil {
+                let writtenBase = resolve(stem, requiredPOS: [
+                    "v1", "v1-s", "v5u", "v5u-s", "v5k", "v5k-s", "v5g",
+                    "v5s", "v5t", "v5n", "v5b", "v5m", "v5r", "v5r-i",
+                    "v5aru", "vk", "vs-i", "vs-s", "adj-i", "adj-ix"
+                ])
+                if !writtenBase.isEmpty { return writtenBase }
+            }
         }
         return []
     }

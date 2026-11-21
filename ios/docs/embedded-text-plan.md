@@ -17,7 +17,7 @@ The working tree predates this task and contains the app as uncommitted files. P
 
 ## Acceptance criteria
 
-- Every recognized tap's selection text equals its visible surface, includes the tapped glyph, and excludes unrelated bubbles/ruby.
+- Every recognized tap reconstructs its surface from exact body source ranges in reading order. PDFSelection must cover those same source positions on the same page, even when its string uses a different drawing order. Ruby has separate source ranges and tap ownership; it belongs in visual highlights, not in the lexical surface.
 - Blank/punctuation/image-only taps do not invent a nearby word or definition.
 - Selected word remains visibly highlighted while definition is shown; dismissal/page changes remove both.
 - Latest tap wins even when earlier asynchronous work finishes later.
@@ -53,3 +53,17 @@ Finder downloads made full volumes 4–5 available. Replace their chapter sample
 Reproduce and repair missing conditional, negative and adjective-adverb forms; hiragana loanword spellings; kana honorific nouns; and rotated-PDF reading order. Preserve source geometry for highlights and invalidate cached layout when rotation or crop bounds change. Unusable body glyphs must block invented joins; known small ruby failures must not split the body word. Exact native entries and grammatical inflections must precede katakana conversion, with an explicit regression for よーく versus ヨーク.
 
 Keep the zero-width source range on volume 4 page 95 as a strict audit failure, with its PDF hash and bounds recorded. Produce semantic evidence even when that corpus check fails. Persist source/manifest/report fingerprints, clear stale reports, and resolve relative paths before running validators. Verify highlights through device rotation and actual pinch zoom using orientation-correct full-screen pixels.
+
+## Whole-bubble context and all-volume follow-up
+
+The page-36 report reproduced `にき` being chosen inside `いいとこにきた`. Analyze the neighboring body-text columns as a context before choosing word boundaries. Use enclosed light-region evidence with font, direction, distance and divider checks; retain a conservative geometric fallback for unoutlined text. Physical wraps guide native tokenization, and embedded punctuation and unreadable body glyphs remain hard lexical boundaries. Bubble membership must not restore a join across a missing source character. Interleaved extraction order must not turn vertical `写真` into horizontal fragments.
+
+Preserve directed source geometry independently of PDF rotation. Exact source-index validation replaces reliance on PDFSelection's drawing-order string: valid disjoint composed-character ranges reconstruct the surface, and the actual selected positions match their union, ignoring only source whitespace. The audit implements those checks independently. Source ruby may route a tap to its body word; partial annotation coverage must not become a fabricated whole reading.
+
+Prefer the native case particle before a validated following verb, including `に` + `きた`. Preserve registered complete forms such as the greeting `お帰り` before synthesizing honorific nouns. At equal dictionary priority, prefer a shorter valid conjugation path and explicit kana usage evidence; retain competing meanings. Bounded emphasis handling may recover an exact kanji-written inflecting base, but must not strip arbitrary names or nouns.
+
+Show unresolved short kanji tokens as “Likely a name” only with bounded calling or personal-honorific evidence. A hint has no invented definition or pronunciation and must not replace a found dictionary entry or a dictionary-opening error. In the reported PDF, the visible name furigana and exclamation mark are absent from the embedded layer.
+
+Replace native yellow selection paint with separate rounded light-gray visual fragments. Tight printed-ink geometry can include bounded image-only ruby beside a verified body word without recognizing its text. Apply equal three-point screen padding and four-point corners after PDFView conversion; track zoom, scrolling and rotation, and clear with selection state. Preserve fragment breaks at actual wraps while tolerating small OCR-box shifts inside the same printed line. Reject ink components clipped at the outer annotation-search edge, which can be balloon-border tips, while retaining legitimate inner-edge overlap with the body em box.
+
+Validate all 15 locally available Yotsuba volumes (3,336 pages), not chapter extracts. Add independent rendered-page semantic checks in volumes 6–15, retaining failures until repaired. Mapping coverage, reviewed semantic examples, and source-layer completeness are separate claims. Source defects, including missing visible dialogue on volume 13 page 35, remain documented; image-only ink analysis is not OCR.

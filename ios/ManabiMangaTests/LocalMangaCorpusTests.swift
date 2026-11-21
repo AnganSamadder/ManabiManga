@@ -73,6 +73,56 @@ struct LocalMangaCorpusTests {
         #expect(PDFDocument(data: data)?.pageCount == 2)
     }
 
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.appendingPathComponent(".seed-reader-ui").path), "Synthetic bubble interaction fixture seeding is opt-in"))
+    func seedBubbleInteractionFixture() async throws {
+        let title = "Bubble interaction QA"
+        let service = DocumentServiceImpl()
+        if let existing = try await service.fetchAllDocuments().first(where: { $0.title == title }) {
+            try await service.updateReadingPosition(existing.id, page: 0, zoom: 1)
+            return
+        }
+        let format = UIGraphicsPDFRendererFormat()
+        format.documentInfo = [kCGPDFContextTitle as String: title]
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700), format: format).pdfData { context in
+            context.beginPage()
+            UIColor.magenta.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 500, height: 700))
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 10, y: 10, width: 480, height: 680))
+            UIColor.black.setStroke()
+            context.cgContext.setLineWidth(2)
+            context.cgContext.stroke(CGRect(x: 160, y: 50, width: 125, height: 300))
+            let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 24), .foregroundColor: UIColor.black]
+            for (text, x) in [("あ恵那", CGFloat(220)), ("いいとこにきた", CGFloat(185))] {
+                for (index, glyph) in text.enumerated() {
+                    (String(glyph) as NSString).draw(at: CGPoint(x: x, y: 80 + CGFloat(index) * 28), withAttributes: attributes)
+                }
+            }
+            // The real page contains printed ruby without embedded ruby text.
+            // Keep it raster-only so a highlight can include its ink without
+            // pretending the app has extracted or verified the name's reading.
+            let rubyFormat = UIGraphicsImageRendererFormat()
+            rubyFormat.scale = 3
+            rubyFormat.opaque = false
+            let ruby = UIGraphicsImageRenderer(size: CGSize(width: 14, height: 42), format: rubyFormat).image { _ in
+                for (index, glyph) in "えな".enumerated() {
+                    (String(glyph) as NSString).draw(at: CGPoint(x: 0, y: CGFloat(index) * 28), withAttributes: [.font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor.black])
+                }
+            }
+            ruby.draw(at: CGPoint(x: 249, y: 108))
+        }
+        let pdf = try #require(PDFDocument(data: data))
+        let source = try #require(pdf.page(at: 0)?.string)
+        #expect(source.contains("え") == false && source.contains("な") == false)
+        #expect(pdf.pageCount == 1)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(title + ".pdf")
+        try data.write(to: url, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let document = try await service.importDocument(from: url)
+        try await service.updateReadingPosition(document.id, page: 0, zoom: 1)
+        #expect(document.title == title)
+    }
+
     @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.appendingPathComponent(".seed-reader-ui").path), "Disposable library fixtures are opt-in"))
     func seedSwipeDeletionFixtures() async throws {
         let service = DocumentServiceImpl()
@@ -126,8 +176,62 @@ struct LocalMangaCorpusTests {
                     guard let result else { failures += 1; print("CORPUS_NIL", url.lastPathComponent, pageIndex + 1, range, bounds); continue }
                     recognized += 1
                     if result.dictionaryResult != nil { defined += 1 }
-                    if result.sourceRanges.contains(where: { NSIntersectionRange($0, range).length > 0 }) == false { failures += 1; print("CORPUS_WRONG_RANGE", url.lastPathComponent, pageIndex + 1, range, result.sourceRanges) }
-                    if TokenizerServiceImpl.normalizedSelection(result.selection.string ?? "") != TokenizerServiceImpl.normalizedSelection(result.surface) { failures += 1 }
+                    let selectableRanges = result.sourceRanges + result.annotationSourceRanges
+                    if selectableRanges.contains(where: { NSIntersectionRange($0, range).length > 0 }) == false { failures += 1; print("CORPUS_WRONG_RANGE", url.lastPathComponent, pageIndex + 1, range, selectableRanges) }
+                    // Independently verify positions: PDFKit's selected string may
+                    // follow drawing order rather than the bubble's reading order.
+                    let source = text as NSString
+                    func valid(_ candidate: NSRange) -> Bool {
+                        candidate.location != NSNotFound && candidate.location >= 0 && candidate.length > 0
+                            && candidate.location <= source.length && candidate.length <= source.length - candidate.location
+                    }
+                    func normalized(_ value: String) -> String {
+                        value.components(separatedBy: .whitespacesAndNewlines).joined().precomposedStringWithCanonicalMapping
+                    }
+                    var body = Set<Int>(), reconstructed = "", validBody = true
+                    for candidate in result.sourceRanges {
+                        guard valid(candidate), source.rangeOfComposedCharacterSequences(for: candidate) == candidate else {
+                            validBody = false; break
+                        }
+                        let positions = Set(candidate.location..<NSMaxRange(candidate))
+                        guard body.isDisjoint(with: positions) else { validBody = false; break }
+                        body.formUnion(positions)
+                        reconstructed += source.substring(with: candidate)
+                    }
+                    var annotations = Set<Int>(), validAnnotations = true
+                    for candidate in result.annotationSourceRanges {
+                        guard valid(candidate), source.rangeOfComposedCharacterSequences(for: candidate) == candidate else {
+                            validAnnotations = false; break
+                        }
+                        let positions = Set(candidate.location..<NSMaxRange(candidate))
+                        guard body.isDisjoint(with: positions), annotations.isDisjoint(with: positions) else {
+                            validAnnotations = false; break
+                        }
+                        annotations.formUnion(positions)
+                    }
+                    var selected = Set<Int>(), validSelection = true
+                    if result.selection.pages.count != 1 || result.selection.pages.first !== page {
+                        validSelection = false
+                    } else {
+                        for index in 0..<result.selection.numberOfTextRanges(on: page) {
+                            let candidate = result.selection.range(at: index, on: page)
+                            guard valid(candidate) else { validSelection = false; break }
+                            selected.formUnion(candidate.location..<NSMaxRange(candidate))
+                        }
+                    }
+                    let whitespace = Set((0..<source.length).filter { offset in
+                        UnicodeScalar(source.character(at: offset)).map(CharacterSet.whitespacesAndNewlines.contains) == true
+                    })
+                    let expected = body.subtracting(whitespace)
+                    if !validBody || !validAnnotations || !validSelection || expected.isEmpty
+                        || normalized(reconstructed) != normalized(result.surface)
+                        || selected.subtracting(whitespace) != expected {
+                        failures += 1
+                        print("CORPUS_SOURCE_POSITION_MISMATCH", url.lastPathComponent, pageIndex + 1, range)
+                    }
+                    if !([result.bounds] + result.annotationBounds).contains(where: { $0.insetBy(dx: -0.01, dy: -0.01).contains(point) }) {
+                        failures += 1
+                    }
                 }
             }
             let sorted = latencies.sorted()

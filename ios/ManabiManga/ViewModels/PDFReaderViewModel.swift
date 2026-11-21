@@ -153,7 +153,15 @@ class PDFReaderViewModel: ObservableObject {
             }
             guard !Task.isCancelled, self.lookupID == requestID,
                   self.currentPage == requestedPage else { return }
-            self.dictionaryResult = result ?? DictionaryResult(
+            let nameHint: DictionaryResult?
+            if result == nil || result?.status == .notFound {
+                nameHint = JapaneseNameEvidence.likelyName(surface: word.surface,
+                    annotationReading: word.annotationReading, context: word.context)
+            } else {
+                // A real definition or dictionary failure must not become a guess.
+                nameHint = nil
+            }
+            self.dictionaryResult = nameHint ?? result ?? DictionaryResult(
                 word: word.surface,
                 reading: "",
                 glosses: [],

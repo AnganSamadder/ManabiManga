@@ -13,6 +13,7 @@ private struct DocumentGolden: Decodable {
     let goldens: [WordGolden]
 }
 private struct WordGolden: Decodable {
+    enum ExpectedStatus: String, Decodable { case found, likelyName }
     let page: Int
     let surface: String
     let sourceRanges: [[Int]]
@@ -20,6 +21,8 @@ private struct WordGolden: Decodable {
     let reading: String
     let glossContains: String
     let requirePrimary: Bool
+    let expectedStatus: ExpectedStatus?
+    let partOfSpeech: String?
 }
 
 @main
@@ -55,17 +58,21 @@ private struct SemanticCheck {
             }
             for golden in source.goldens {
                 wordCount += 1
-                let ranges = golden.sourceRanges.map { NSRange(location: $0[0], length: $0[1]) }
                 guard let page = pdf.page(at: golden.page - 1), let text = page.string else {
                     throw NSError(domain: "SemanticCheck", code: 3, userInfo: [NSLocalizedDescriptionKey: "Missing page text"])
                 }
                 let ns = text as NSString
+                guard golden.sourceRanges.allSatisfy({ $0.count == 2 && $0[0] >= 0 && $0[1] > 0
+                    && $0[0] <= ns.length && $0[1] <= ns.length - $0[0] }) else {
+                    throw NSError(domain: "SemanticCheck", code: 4, userInfo: [NSLocalizedDescriptionKey: "Invalid golden source range"])
+                }
+                let ranges = golden.sourceRanges.map { NSRange(location: $0[0], length: $0[1]) }
                 let reconstructed = ranges.map { ns.substring(with: $0) }.joined()
-                guard TokenizerServiceImpl.normalizedSelection(reconstructed) == golden.surface else {
+                guard normalized(reconstructed) == normalized(golden.surface) else {
                     throw NSError(domain: "SemanticCheck", code: 4, userInfo: [NSLocalizedDescriptionKey: "Golden source ranges changed for \(golden.surface)"])
                 }
                 var issues: [String] = []
-                var matchedPrimary = 0, matchedAlternative = 0
+                var matchedPrimary = 0, matchedAlternative = 0, reorderedSelections = 0
                 for range in ranges {
                     totalTaps += 1
                     guard let seed = page.selection(for: range) else { issues.append("No glyph selection at \(range.location)"); continue }
@@ -77,49 +84,35 @@ private struct SemanticCheck {
                     let actualRanges = word.sourceRanges.flatMap { Array($0.location..<NSMaxRange($0)) }
                     let expectedRanges = ranges.flatMap { Array($0.location..<NSMaxRange($0)) }
                     if actualRanges != expectedRanges { issues.append("Wrong source ranges at \(range.location)") }
-                    // A wrapped word can be drawn left-column-first in the PDF.
-                    // Its lexical surface follows reading order, while PDFKit's
-                    // selection string follows extraction order. Check both and
-                    // require the exact positions, including repeated characters.
-                    let actualReadingOrder = word.sourceRanges.compactMap { sourceRange -> String? in
-                        guard let r = Range(sourceRange, in: text) else { return nil }
-                        return String(text[r])
-                    }.joined()
-                    if normalized(actualReadingOrder) != normalized(word.surface) {
-                        issues.append("Source ranges do not reconstruct surface at \(range.location)")
+                    let mappingIssues = sourcePositionIssues(for: word, on: page, in: text)
+                    issues += mappingIssues.map { "\($0) at \(range.location)" }
+                    if mappingIssues.isEmpty, normalized(word.selection.string ?? "") != normalized(word.surface) {
+                        reorderedSelections += 1
                     }
-                    if word.selection.pages.count != 1 || word.selection.pages.first !== page {
-                        issues.append("Wrong highlight page at \(range.location)")
-                    }
-                    var selectedPositions = Set<Int>()
-                    for selectionIndex in 0..<word.selection.numberOfTextRanges(on: page) {
-                        let selectedRange = word.selection.range(at: selectionIndex, on: page)
-                        guard selectedRange.location != NSNotFound, selectedRange.location >= 0,
-                              selectedRange.length > 0, selectedRange.location <= ns.length,
-                              selectedRange.length <= ns.length - selectedRange.location else {
-                            issues.append("Invalid highlight range at \(range.location)")
-                            continue
-                        }
-                        selectedPositions.formUnion(selectedRange.location..<NSMaxRange(selectedRange))
-                    }
-                    let whitespace = Set((0..<ns.length).filter { offset in
-                        UnicodeScalar(ns.character(at: offset)).map(CharacterSet.whitespacesAndNewlines.contains) == true
-                    })
-                    if selectedPositions.subtracting(whitespace) != Set(expectedRanges).subtracting(whitespace) {
-                        issues.append("Wrong highlight positions at \(range.location)")
-                    }
-                    let extractionOrder = ranges.sorted { $0.location < $1.location }
-                        .map { ns.substring(with: $0) }.joined()
-                    if normalized(word.selection.string ?? "") != normalized(extractionOrder) {
-                        issues.append("Wrong extraction-order highlight text at \(range.location)")
-                    }
-                    let result: DictionaryResult?
+                    var result: DictionaryResult?
                     if let resolved = word.dictionaryResult { result = resolved }
                     else { result = await dictionary.lookup(word.surface, lemma: word.lemma) }
+                    if result == nil || result?.status == .notFound {
+                        result = JapaneseNameEvidence.likelyName(surface: word.surface,
+                            annotationReading: word.annotationReading, context: word.context) ?? result
+                    }
+                    if golden.expectedStatus == .likelyName {
+                        guard let result, result.status == .likelyName,
+                              golden.headwords.contains(result.word), result.reading == golden.reading,
+                              result.glosses.isEmpty, result.alternatives.isEmpty, result.entryID == nil else {
+                            issues.append("Missing or overstated name hint at \(range.location)"); continue
+                        }
+                        if golden.reading.isEmpty && (word.annotationReading != nil || !word.annotationSourceRanges.isEmpty) {
+                            issues.append("Unexpected source ruby or guessed reading at \(range.location)"); continue
+                        }
+                        matchedPrimary += 1
+                        continue
+                    }
                     guard let result, result.status == .found else { issues.append("No definition at \(range.location)"); continue }
                     func matches(_ entry: DictionaryResult) -> Bool {
                         golden.headwords.contains(entry.word) && entry.reading == golden.reading
                             && entry.glosses.contains { $0.definition.localizedCaseInsensitiveContains(golden.glossContains) }
+                            && (golden.partOfSpeech == nil || entry.glosses.contains { $0.partOfSpeech.contains(golden.partOfSpeech!) })
                     }
                     if matches(result) { matchedPrimary += 1 }
                     else if golden.requirePrimary == false && result.alternatives.contains(where: matches) { matchedAlternative += 1 }
@@ -128,7 +121,8 @@ private struct SemanticCheck {
                 totalFailures += issues.count
                 reports.append(["filename": source.filename, "pdfSHA256": hash, "page": golden.page, "surface": golden.surface,
                                 "glyphTaps": ranges.count, "primaryMatches": matchedPrimary, "alternativeMatches": matchedAlternative,
-                                "requiresPrimary": golden.requirePrimary, "failures": issues])
+                                "requiresPrimary": golden.requirePrimary, "expectedStatus": golden.expectedStatus?.rawValue ?? "found",
+                                "reorderedSelections": reorderedSelections, "failures": issues])
             }
         }
         let report: [String: Any] = ["scope": "Independent visually selected words, exact source ranges, readings and contextual senses", "wordCount": wordCount,
@@ -140,5 +134,61 @@ private struct SemanticCheck {
 
     private static func normalized(_ text: String) -> String {
         text.components(separatedBy: .whitespacesAndNewlines).joined().precomposedStringWithCanonicalMapping
+    }
+
+    /// Independent audit of PDFKit's selected positions, not its drawing-order string.
+    /// Do not replace this with the production tokenizer's selection helper.
+    @MainActor private static func sourcePositionIssues(for word: TokenizedWord, on page: PDFPage, in text: String) -> [String] {
+        guard word.selection.pages.count == 1, word.selection.pages.first === page else {
+            return ["Selection does not contain exactly the intended page"]
+        }
+        let source = text as NSString
+        func valid(_ range: NSRange) -> Bool {
+            range.location != NSNotFound && range.location >= 0 && range.length > 0
+                && range.location <= source.length && range.length <= source.length - range.location
+        }
+        var body = Set<Int>(), reconstructed = ""
+        for range in word.sourceRanges {
+            guard valid(range), source.rangeOfComposedCharacterSequences(for: range) == range else {
+                return ["Invalid or incomplete body source range"]
+            }
+            let positions = Set(range.location..<NSMaxRange(range))
+            guard body.isDisjoint(with: positions) else { return ["Overlapping body source ranges"] }
+            body.formUnion(positions)
+            reconstructed += source.substring(with: range)
+        }
+        guard !body.isEmpty, normalized(reconstructed) == normalized(word.surface) else {
+            return ["Reading-order source ranges differ from surface"]
+        }
+        var annotations = Set<Int>()
+        for range in word.annotationSourceRanges {
+            guard valid(range), source.rangeOfComposedCharacterSequences(for: range) == range else {
+                return ["Invalid or incomplete annotation source range"]
+            }
+            let positions = Set(range.location..<NSMaxRange(range))
+            guard positions.isDisjoint(with: body), positions.isDisjoint(with: annotations) else {
+                return ["Annotation source ranges overlap body or another annotation"]
+            }
+            annotations.formUnion(positions)
+        }
+        var selected = Set<Int>()
+        for index in 0..<word.selection.numberOfTextRanges(on: page) {
+            let range = word.selection.range(at: index, on: page)
+            guard valid(range) else { return ["Invalid PDFSelection source range"] }
+            selected.formUnion(range.location..<NSMaxRange(range))
+        }
+        let whitespace = Set((0..<source.length).filter { offset in
+            UnicodeScalar(source.character(at: offset)).map(CharacterSet.whitespacesAndNewlines.contains) == true
+        })
+        let expected = body.subtracting(whitespace)
+        guard !expected.isEmpty, selected.subtracting(whitespace) == expected else {
+            return ["PDFSelection source positions differ from intended body ranges"]
+        }
+        let extractionOrder = word.sourceRanges.sorted { $0.location < $1.location }
+            .map { source.substring(with: $0) }.joined()
+        guard normalized(word.selection.string ?? "") == normalized(extractionOrder) else {
+            return ["PDFSelection text differs from extraction-order source text"]
+        }
+        return []
     }
 }

@@ -1,7 +1,7 @@
 {
   "pageNumbering": "one-based PDF pages",
   "sourceRangeNumbering": "zero-based UTF-16",
-  "scope": "Visually reviewed manga words; exact source ranges, readings, and contextual senses",
+  "scope": "Visually reviewed Yotsuba words; exact source ranges, readings, contextual senses, bubble segmentation, and cautious name hints without guessed readings",
   "documents": [
     {
       "filename": "よつばと! vol01 - MKR2PDF.pdf",
@@ -653,6 +653,103 @@
             "鳴き止む",
             "鳴きやむ"
           ]
+        },
+        {
+          "page": 36,
+          "surface": "に",
+          "sourceRanges": [
+            [
+              54,
+              1
+            ]
+          ],
+          "reading": "に",
+          "glossContains": "to",
+          "requirePrimary": true,
+          "headwords": [
+            "に"
+          ],
+          "partOfSpeech": "particle"
+        },
+        {
+          "page": 36,
+          "surface": "きた",
+          "sourceRanges": [
+            [
+              56,
+              1
+            ],
+            [
+              58,
+              1
+            ]
+          ],
+          "reading": "くる",
+          "glossContains": "to come",
+          "requirePrimary": true,
+          "headwords": [
+            "来る"
+          ]
+        },
+        {
+          "page": 36,
+          "surface": "恵那",
+          "sourceRanges": [
+            [
+              62,
+              1
+            ],
+            [
+              64,
+              1
+            ]
+          ],
+          "reading": "",
+          "glossContains": "",
+          "requirePrimary": true,
+          "headwords": [
+            "恵那"
+          ],
+          "expectedStatus": "likelyName"
+        },
+        {
+          "page": 40,
+          "surface": "思うー",
+          "sourceRanges": [
+            [
+              67,
+              1
+            ],
+            [
+              71,
+              1
+            ],
+            [
+              73,
+              1
+            ]
+          ],
+          "headwords": [
+            "思う"
+          ],
+          "reading": "おもう",
+          "glossContains": "to think",
+          "requirePrimary": true,
+          "previousSourceRanges": [
+            [
+              60,
+              1
+            ],
+            [
+              64,
+              1
+            ],
+            [
+              68,
+              1
+            ]
+          ],
+          "sourceRangeVerification": "Rendered page and exact glyph positions rechecked on macOS 27.2.1 PDFKit; the source PDF hash is unchanged."
         },
         {
           "page": 24,
@@ -2317,11 +2414,11 @@
           "surface": "水道",
           "sourceRanges": [
             [
-              16,
+              12,
               1
             ],
             [
-              18,
+              14,
               1
             ]
           ],
@@ -2330,7 +2427,18 @@
           "headwords": [
             "水道"
           ],
-          "requirePrimary": true
+          "requirePrimary": true,
+          "previousSourceRanges": [
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ]
+          ],
+          "sourceRangeVerification": "Rendered page and exact glyph positions rechecked on macOS 27.2.1 PDFKit; the source PDF hash is unchanged."
         },
         {
           "page": 18,
@@ -2945,6 +3053,1100 @@
           ],
           "reading": "いい",
           "glossContains": "good",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol06 - MKR2PDF.pdf",
+      "sha256": "492d4587bff29e7e06a391a75c436f9d59668427d117c6fd830be1b6a067d367",
+      "goldens": [
+        {
+          "page": 25,
+          "surface": "つくりました",
+          "sourceRanges": [
+            [
+              76,
+              1
+            ],
+            [
+              78,
+              1
+            ],
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ],
+            [
+              86,
+              1
+            ]
+          ],
+          "headwords": [
+            "作る",
+            "造る",
+            "創る"
+          ],
+          "reading": "つくる",
+          "glossContains": "to make",
+          "requirePrimary": true
+        },
+        {
+          "page": 25,
+          "surface": "ポテトチップ",
+          "sourceRanges": [
+            [
+              166,
+              1
+            ],
+            [
+              168,
+              1
+            ],
+            [
+              170,
+              1
+            ],
+            [
+              172,
+              1
+            ],
+            [
+              174,
+              1
+            ],
+            [
+              176,
+              1
+            ]
+          ],
+          "headwords": [
+            "ポテトチップ"
+          ],
+          "reading": "ポテトチップ",
+          "glossContains": "potato chip",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "ちかい",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "headwords": [
+            "近い"
+          ],
+          "reading": "ちかい",
+          "glossContains": "near",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "まっすぐ",
+          "sourceRanges": [
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ],
+            [
+              22,
+              1
+            ],
+            [
+              24,
+              1
+            ]
+          ],
+          "headwords": [
+            "まっすぐ",
+            "真っ直ぐ"
+          ],
+          "reading": "まっすぐ",
+          "glossContains": "straight",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol07 - MKR2PDF.pdf",
+      "sha256": "5a417f7718f2de99e09c6e79d8989b5b67664009d50e92c6defbefa9a0994291",
+      "goldens": [
+        {
+          "page": 30,
+          "surface": "メール",
+          "sourceRanges": [
+            [
+              58,
+              1
+            ],
+            [
+              60,
+              1
+            ],
+            [
+              62,
+              1
+            ]
+          ],
+          "headwords": [
+            "メール"
+          ],
+          "reading": "メール",
+          "glossContains": "email",
+          "requirePrimary": true
+        },
+        {
+          "page": 30,
+          "surface": "撮れた",
+          "sourceRanges": [
+            [
+              36,
+              1
+            ],
+            [
+              38,
+              1
+            ],
+            [
+              40,
+              1
+            ]
+          ],
+          "headwords": [
+            "撮る"
+          ],
+          "reading": "とる",
+          "glossContains": "photograph",
+          "requirePrimary": true
+        },
+        {
+          "page": 150,
+          "surface": "寝ない",
+          "sourceRanges": [
+            [
+              30,
+              1
+            ],
+            [
+              32,
+              1
+            ],
+            [
+              34,
+              1
+            ]
+          ],
+          "headwords": [
+            "寝る"
+          ],
+          "reading": "ねる",
+          "glossContains": "sleep",
+          "requirePrimary": true
+        },
+        {
+          "page": 150,
+          "surface": "寝つき",
+          "sourceRanges": [
+            [
+              8,
+              1
+            ],
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ]
+          ],
+          "headwords": [
+            "寝つき",
+            "寝付き"
+          ],
+          "reading": "ねつき",
+          "glossContains": "falling asleep",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol08 - MKR2PDF.pdf",
+      "sha256": "f6bee9d5deb6717a24eac98e79120262b22be1cec2422ddd9a544efd5a069067",
+      "goldens": [
+        {
+          "page": 25,
+          "surface": "どんぐり",
+          "sourceRanges": [
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "headwords": [
+            "どんぐり",
+            "団栗"
+          ],
+          "reading": "どんぐり",
+          "glossContains": "acorn",
+          "requirePrimary": true
+        },
+        {
+          "page": 25,
+          "surface": "だいせいこう",
+          "sourceRanges": [
+            [
+              12,
+              1
+            ],
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ],
+            [
+              22,
+              1
+            ]
+          ],
+          "headwords": [
+            "大成功"
+          ],
+          "reading": "だいせいこう",
+          "glossContains": "great success",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "はっぴ",
+          "sourceRanges": [
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ]
+          ],
+          "headwords": [
+            "法被",
+            "半被",
+            "はっぴ"
+          ],
+          "reading": "はっぴ",
+          "glossContains": "happi",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "きた",
+          "sourceRanges": [
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ]
+          ],
+          "headwords": [
+            "来る"
+          ],
+          "reading": "くる",
+          "glossContains": "to come",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol09 - MKR2PDF.pdf",
+      "sha256": "3e62e6c48bc23a540cbfe8d282c17b9118563f8751f70981e14a21d1132a7513",
+      "goldens": [
+        {
+          "page": 25,
+          "surface": "せんたく",
+          "sourceRanges": [
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ],
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ]
+          ],
+          "headwords": [
+            "洗濯"
+          ],
+          "reading": "せんたく",
+          "glossContains": "laundry",
+          "requirePrimary": true
+        },
+        {
+          "page": 25,
+          "surface": "ぬれてる",
+          "sourceRanges": [
+            [
+              66,
+              1
+            ],
+            [
+              68,
+              1
+            ],
+            [
+              70,
+              1
+            ],
+            [
+              72,
+              1
+            ]
+          ],
+          "headwords": [
+            "濡れる"
+          ],
+          "reading": "ぬれる",
+          "glossContains": "wet",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "無理",
+          "sourceRanges": [
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "headwords": [
+            "無理"
+          ],
+          "reading": "むり",
+          "glossContains": "impossible",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "一緒",
+          "sourceRanges": [
+            [
+              128,
+              1
+            ],
+            [
+              130,
+              1
+            ]
+          ],
+          "headwords": [
+            "一緒"
+          ],
+          "reading": "いっしょ",
+          "glossContains": "together",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol10 - MKR2PDF.pdf",
+      "sha256": "c46630d65a92deacba90aa5b3e86a1441d7655ffa2b9627d128ba3987d315185",
+      "goldens": [
+        {
+          "page": 25,
+          "surface": "いった",
+          "sourceRanges": [
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              8,
+              1
+            ]
+          ],
+          "headwords": [
+            "行く"
+          ],
+          "reading": "いく",
+          "glossContains": "to go",
+          "requirePrimary": true
+        },
+        {
+          "page": 25,
+          "surface": "しんきろく",
+          "sourceRanges": [
+            [
+              10,
+              1
+            ],
+            [
+              12,
+              1
+            ],
+            [
+              14,
+              1
+            ],
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ]
+          ],
+          "headwords": [
+            "新記録"
+          ],
+          "reading": "しんきろく",
+          "glossContains": "new record",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "大好き",
+          "sourceRanges": [
+            [
+              72,
+              1
+            ],
+            [
+              74,
+              1
+            ],
+            [
+              76,
+              1
+            ]
+          ],
+          "headwords": [
+            "大好き"
+          ],
+          "reading": "だいすき",
+          "glossContains": "liking very much",
+          "requirePrimary": true
+        },
+        {
+          "page": 140,
+          "surface": "教えてー",
+          "sourceRanges": [
+            [
+              22,
+              1
+            ],
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ]
+          ],
+          "headwords": [
+            "教える"
+          ],
+          "reading": "おしえる",
+          "glossContains": "to tell",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol11 - MKR2PDF.pdf",
+      "sha256": "b1572e2285577f85a2b5d23a91bc738d006f0b71740be7f9f25682e429d3045f",
+      "goldens": [
+        {
+          "page": 35,
+          "surface": "チラシ",
+          "sourceRanges": [
+            [
+              121,
+              1
+            ],
+            [
+              123,
+              1
+            ],
+            [
+              125,
+              1
+            ]
+          ],
+          "headwords": [
+            "チラシ"
+          ],
+          "reading": "チラシ",
+          "glossContains": "flyer",
+          "requirePrimary": true
+        },
+        {
+          "page": 35,
+          "surface": "いらない",
+          "sourceRanges": [
+            [
+              91,
+              1
+            ],
+            [
+              93,
+              1
+            ],
+            [
+              95,
+              1
+            ],
+            [
+              97,
+              1
+            ]
+          ],
+          "headwords": [
+            "いる",
+            "要る"
+          ],
+          "reading": "いる",
+          "glossContains": "need",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "あかちゃん",
+          "sourceRanges": [
+            [
+              78,
+              1
+            ],
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ],
+            [
+              86,
+              1
+            ]
+          ],
+          "headwords": [
+            "赤ちゃん"
+          ],
+          "reading": "あかちゃん",
+          "glossContains": "baby",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "写真",
+          "sourceRanges": [
+            [
+              112,
+              1
+            ],
+            [
+              118,
+              1
+            ]
+          ],
+          "headwords": [
+            "写真"
+          ],
+          "reading": "しゃしん",
+          "glossContains": "photograph",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol12 - MKR2PDF.pdf",
+      "sha256": "b20c44671756707019a8b3b864121fb9ed80aca84ee3b520506ac8b81fb7990f",
+      "goldens": [
+        {
+          "page": 35,
+          "surface": "回して",
+          "sourceRanges": [
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ]
+          ],
+          "headwords": [
+            "回す"
+          ],
+          "reading": "まわす",
+          "glossContains": "rotate",
+          "requirePrimary": true
+        },
+        {
+          "page": 35,
+          "surface": "ひっぱる",
+          "sourceRanges": [
+            [
+              0,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              6,
+              1
+            ]
+          ],
+          "headwords": [
+            "引っ張る"
+          ],
+          "reading": "ひっぱる",
+          "glossContains": "pull",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "お母さん",
+          "sourceRanges": [
+            [
+              90,
+              1
+            ],
+            [
+              92,
+              1
+            ],
+            [
+              94,
+              1
+            ],
+            [
+              96,
+              1
+            ]
+          ],
+          "headwords": [
+            "お母さん"
+          ],
+          "reading": "おかあさん",
+          "glossContains": "mother",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "似てない",
+          "sourceRanges": [
+            [
+              78,
+              1
+            ],
+            [
+              80,
+              1
+            ],
+            [
+              82,
+              1
+            ],
+            [
+              84,
+              1
+            ]
+          ],
+          "headwords": [
+            "似る"
+          ],
+          "reading": "にる",
+          "glossContains": "resemble",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol13 - MKR2PDF.pdf",
+      "sha256": "2b445a8af05203615e593baf1c93e0288c7fb0d219e381374c2b019ebb2d5c89",
+      "goldens": [
+        {
+          "page": 40,
+          "surface": "幅跳び",
+          "sourceRanges": [
+            [
+              150,
+              1
+            ],
+            [
+              152,
+              1
+            ],
+            [
+              154,
+              1
+            ]
+          ],
+          "headwords": [
+            "幅跳び"
+          ],
+          "reading": "はばとび",
+          "glossContains": "long jump",
+          "requirePrimary": true
+        },
+        {
+          "page": 40,
+          "surface": "跳べる",
+          "sourceRanges": [
+            [
+              16,
+              1
+            ],
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ]
+          ],
+          "headwords": [
+            "跳ぶ",
+            "飛ぶ"
+          ],
+          "reading": "とぶ",
+          "glossContains": "jump",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "本気",
+          "sourceRanges": [
+            [
+              158,
+              1
+            ],
+            [
+              160,
+              1
+            ]
+          ],
+          "headwords": [
+            "本気"
+          ],
+          "reading": "ほんき",
+          "glossContains": "seriousness",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "掃除する",
+          "sourceRanges": [
+            [
+              164,
+              1
+            ],
+            [
+              166,
+              1
+            ],
+            [
+              168,
+              1
+            ],
+            [
+              170,
+              1
+            ]
+          ],
+          "headwords": [
+            "掃除"
+          ],
+          "reading": "そうじ",
+          "glossContains": "cleaning",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol14 - MKR2PDF.pdf",
+      "sha256": "2ced678b91e9e269873a8b0411a6bebd03bc69cc83c33f73435e359679bb9760",
+      "goldens": [
+        {
+          "page": 35,
+          "surface": "ヨガ",
+          "sourceRanges": [
+            [
+              24,
+              1
+            ],
+            [
+              26,
+              1
+            ]
+          ],
+          "headwords": [
+            "ヨガ"
+          ],
+          "reading": "ヨガ",
+          "glossContains": "yoga",
+          "requirePrimary": true
+        },
+        {
+          "page": 35,
+          "surface": "ここ",
+          "sourceRanges": [
+            [
+              18,
+              1
+            ],
+            [
+              20,
+              1
+            ]
+          ],
+          "headwords": [
+            "ここ",
+            "此処"
+          ],
+          "reading": "ここ",
+          "glossContains": "here",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "普通",
+          "sourceRanges": [
+            [
+              20,
+              1
+            ],
+            [
+              22,
+              1
+            ]
+          ],
+          "headwords": [
+            "普通"
+          ],
+          "reading": "ふつう",
+          "glossContains": "ordinary",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "まつり",
+          "sourceRanges": [
+            [
+              50,
+              1
+            ],
+            [
+              52,
+              1
+            ],
+            [
+              54,
+              1
+            ]
+          ],
+          "headwords": [
+            "祭り"
+          ],
+          "reading": "まつり",
+          "glossContains": "festival",
+          "requirePrimary": true
+        }
+      ]
+    },
+    {
+      "filename": "よつばと! vol15 - MKR2PDF.pdf",
+      "sha256": "42f1f9b30a16c40957c66272f599ef99110c2cb5886ca1564f8b353fe0618079",
+      "goldens": [
+        {
+          "page": 35,
+          "surface": "ミキサー",
+          "sourceRanges": [
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ],
+            [
+              32,
+              1
+            ],
+            [
+              34,
+              1
+            ]
+          ],
+          "headwords": [
+            "ミキサー"
+          ],
+          "reading": "ミキサー",
+          "glossContains": "blender",
+          "requirePrimary": true
+        },
+        {
+          "page": 35,
+          "surface": "便利",
+          "sourceRanges": [
+            [
+              54,
+              1
+            ],
+            [
+              56,
+              1
+            ]
+          ],
+          "headwords": [
+            "便利"
+          ],
+          "reading": "べんり",
+          "glossContains": "convenient",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "えのぐ",
+          "sourceRanges": [
+            [
+              26,
+              1
+            ],
+            [
+              28,
+              1
+            ],
+            [
+              30,
+              1
+            ]
+          ],
+          "headwords": [
+            "絵の具"
+          ],
+          "reading": "えのぐ",
+          "glossContains": "paint",
+          "requirePrimary": true
+        },
+        {
+          "page": 145,
+          "surface": "おかえり",
+          "sourceRanges": [
+            [
+              40,
+              1
+            ],
+            [
+              42,
+              1
+            ],
+            [
+              44,
+              1
+            ],
+            [
+              46,
+              1
+            ]
+          ],
+          "headwords": [
+            "お帰り"
+          ],
+          "reading": "おかえり",
+          "glossContains": "welcome home",
           "requirePrimary": true
         }
       ]

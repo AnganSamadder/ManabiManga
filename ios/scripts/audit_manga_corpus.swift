@@ -50,6 +50,7 @@ private struct PageReport: Codable {
     var punctuationTaps = 0
     var ambiguousPunctuationCenters = 0
     var ambiguousPunctuationSelections = 0
+    var reorderedSelectionTaps = 0
     var failures: [Failure] = []
     var coldMilliseconds: Double = 0
     var warmTiming = Timing([])
@@ -89,6 +90,7 @@ private struct Report: Codable {
     let punctuationTaps: Int
     let ambiguousPunctuationCenters: Int
     let ambiguousPunctuationSelections: Int
+    let reorderedSelectionTaps: Int
     let invariantFailures: Int
     let coldPageTiming: Timing
     let warmTapTiming: Timing
@@ -265,12 +267,17 @@ private struct CorpusAudit {
                     func fail(_ reason: String) {
                         report.failures.append(Failure(page: originalPage, sourceOffset: glyph.range.location, reason: reason))
                     }
-                    sourcePositionIssues(for: word, on: page, in: source).forEach(fail)
+                    let sourceIssues = sourcePositionIssues(for: word, on: page, in: source)
+                    sourceIssues.forEach(fail)
+                    if sourceIssues.isEmpty, normalized(word.selection.string ?? "") != normalized(word.surface) {
+                        // PDFKit exposes drawing order, which need not be a bubble's reading order.
+                        report.reorderedSelectionTaps += 1
+                    }
                     let allowedHits = ambiguous ? overlapping : [glyph]
                     if !allowedHits.contains(where: { hit in
-                        word.sourceRanges.contains { NSIntersectionRange($0, hit.range).length == hit.range.length }
+                        (word.sourceRanges + word.annotationSourceRanges).contains { NSIntersectionRange($0, hit.range).length == hit.range.length }
                     }) { fail("Selection excludes the tapped glyph") }
-                    if !word.bounds.insetBy(dx: -0.01, dy: -0.01).contains(point) {
+                    if !([word.bounds] + word.annotationBounds).contains(where: { $0.insetBy(dx: -0.01, dy: -0.01).contains(point) }) {
                         fail("Highlight bounds exclude the tapped point")
                     }
                     if let result = word.dictionaryResult, result.glosses.isEmpty {
@@ -294,7 +301,7 @@ private struct CorpusAudit {
                     } else {
                         report.ambiguousPunctuationSelections += 1
                         if !overlapping.contains(where: { hit in
-                            word.sourceRanges.contains { NSIntersectionRange($0, hit.range).length == hit.range.length }
+                            (word.sourceRanges + word.annotationSourceRanges).contains { NSIntersectionRange($0, hit.range).length == hit.range.length }
                         }) {
                             report.failures.append(Failure(page: originalPage, sourceOffset: glyph.range.location,
                                                            reason: "Ambiguous punctuation selection excludes overlapping Japanese glyphs"))
@@ -341,7 +348,8 @@ private struct CorpusAudit {
                             scope: "Production tokenizer and dictionary, direct PDF-coordinate glyph-center taps; UI gestures are verified separately.",
                             limitations: [
                                 "Source-range invariants verify mapping, not Japanese segmentation or definition semantics.",
-                                "Reading-order source ranges and extraction-order PDFSelection positions/text are checked independently; only source whitespace is ignored.",
+                                "Exact selected source positions and reading-order reconstruction are checked independently; only source whitespace is ignored when PDFKit coalesces ranges.",
+                                "Furigana taps may resolve to their body word; annotation source ranges remain separate from body selection ranges.",
                                 "Lookup occurrences count distinct source-range selections, not independently labeled Japanese words. Optional lookup review output is an unverified private queue.",
                                 "Embedded OCR errors remain source errors; dictionary misses include names, colloquialisms and malformed text.",
                                 "Only listed pages were audited. Extracted-page input is not whole-volume coverage.",
@@ -362,6 +370,7 @@ private struct CorpusAudit {
                             punctuationTaps: total(\.punctuationTaps),
                             ambiguousPunctuationCenters: total(\.ambiguousPunctuationCenters),
                             ambiguousPunctuationSelections: total(\.ambiguousPunctuationSelections),
+                            reorderedSelectionTaps: total(\.reorderedSelectionTaps),
                             invariantFailures: failures, coldPageTiming: Timing(allCold), warmTapTiming: Timing(allWarm))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -382,8 +391,8 @@ private struct CorpusAudit {
         text.components(separatedBy: .whitespacesAndNewlines).joined().precomposedStringWithCanonicalMapping
     }
 
-    /// Independent of the production selection helper. Repeated identical text
-    /// elsewhere on a page must never substitute for the intended positions.
+    /// Independent audit of PDFKit's selected positions, not its drawing-order string.
+    /// Do not replace this with the production tokenizer's selection helper.
     @MainActor private static func sourcePositionIssues(for word: TokenizedWord, on page: PDFPage, in text: String) -> [String] {
         guard word.selection.pages.count == 1, word.selection.pages.first === page else {
             return ["Selection does not contain exactly the intended page"]
@@ -393,18 +402,29 @@ private struct CorpusAudit {
             range.location != NSNotFound && range.location >= 0 && range.length > 0
                 && range.location <= source.length && range.length <= source.length - range.location
         }
-        var intended = Set<Int>(), reconstructed = ""
+        var body = Set<Int>(), reconstructed = ""
         for range in word.sourceRanges {
             guard valid(range), source.rangeOfComposedCharacterSequences(for: range) == range else {
-                return ["Invalid or incomplete source range"]
+                return ["Invalid or incomplete body source range"]
             }
             let positions = Set(range.location..<NSMaxRange(range))
-            guard intended.isDisjoint(with: positions) else { return ["Overlapping source ranges"] }
-            intended.formUnion(positions)
+            guard body.isDisjoint(with: positions) else { return ["Overlapping body source ranges"] }
+            body.formUnion(positions)
             reconstructed += source.substring(with: range)
         }
-        guard !intended.isEmpty, normalized(reconstructed) == normalized(word.surface) else {
+        guard !body.isEmpty, normalized(reconstructed) == normalized(word.surface) else {
             return ["Reading-order source ranges differ from surface"]
+        }
+        var annotations = Set<Int>()
+        for range in word.annotationSourceRanges {
+            guard valid(range), source.rangeOfComposedCharacterSequences(for: range) == range else {
+                return ["Invalid or incomplete annotation source range"]
+            }
+            let positions = Set(range.location..<NSMaxRange(range))
+            guard positions.isDisjoint(with: body), positions.isDisjoint(with: annotations) else {
+                return ["Annotation source ranges overlap body or another annotation"]
+            }
+            annotations.formUnion(positions)
         }
         var selected = Set<Int>()
         for index in 0..<word.selection.numberOfTextRanges(on: page) {
@@ -412,11 +432,14 @@ private struct CorpusAudit {
             guard valid(range) else { return ["Invalid PDFSelection source range"] }
             selected.formUnion(range.location..<NSMaxRange(range))
         }
+        // Ignore only whitespace actually present at these source offsets. Identical
+        // characters elsewhere on the page can never substitute for the intended glyphs.
         let whitespace = Set((0..<source.length).filter { offset in
             UnicodeScalar(source.character(at: offset)).map(CharacterSet.whitespacesAndNewlines.contains) == true
         })
-        guard selected.subtracting(whitespace) == intended.subtracting(whitespace) else {
-            return ["PDFSelection source positions differ from intended ranges"]
+        let expected = body.subtracting(whitespace)
+        guard !expected.isEmpty, selected.subtracting(whitespace) == expected else {
+            return ["PDFSelection source positions differ from intended body ranges"]
         }
         let extractionOrder = word.sourceRanges.sorted { $0.location < $1.location }
             .map { source.substring(with: $0) }.joined()
