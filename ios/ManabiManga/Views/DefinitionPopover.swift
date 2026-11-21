@@ -7,6 +7,9 @@
 
 import SwiftUI
 
+// Use a concrete color so material-backed scroll views keep secondary text legible.
+private let definitionDetailColor = Color.primary.opacity(0.72)
+
 // MARK: - Popover Container
 
 struct DefinitionPopoverContainer: View {
@@ -72,7 +75,7 @@ struct DefinitionPopoverContainer: View {
                                     if entry.result.reading != entry.result.word {
                                         Text(entry.result.reading)
                                             .font(.system(size: fontSize.baseFontSize))
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(definitionDetailColor)
                                             .accessibilityIdentifier("definition.entry.reading")
                                     }
                                 }
@@ -89,7 +92,7 @@ struct DefinitionPopoverContainer: View {
                             if !result.reading.isEmpty {
                                 Text("Reading from furigana")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(definitionDetailColor)
                             }
                             Text("The surrounding dialogue suggests a name. No ordinary-word dictionary entry was found.")
                         case .unavailable:
@@ -101,13 +104,13 @@ struct DefinitionPopoverContainer: View {
                         if result.status != .likelyName && result.source == .local {
                             Text("JMdict data from EDRDG")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(definitionDetailColor)
                             Link("Dictionary licence", destination: URL(string: "https://www.edrdg.org/edrdg/licence.html")!)
                                 .font(.caption)
                         } else if result.status != .likelyName {
                             Text("System Dictionary")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(definitionDetailColor)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,14 +214,14 @@ struct GlossView: View {
             if !gloss.partOfSpeech.isEmpty {
                 Text(gloss.partOfSpeech.joined(separator: " · "))
                     .font(.system(size: fontSize * 0.75, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(definitionDetailColor)
                     .fixedSize(horizontal: false, vertical: true)
             }
             
             if !gloss.labels.isEmpty {
                 Text(gloss.labels.joined(separator: " · "))
                     .font(.system(size: fontSize * 0.8))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(definitionDetailColor)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -226,7 +229,7 @@ struct GlossView: View {
             HStack(alignment: .top, spacing: 6) {
                 Text("\(index).")
                     .font(.system(size: fontSize, weight: .semibold))
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(definitionDetailColor)
                 
                 Text(gloss.definition)
                     .font(.system(size: fontSize))

@@ -171,6 +171,13 @@ final class ManabiMangaUITests: XCTestCase {
         tap(in: app, at: page.point(197, 205))
         assertDefinition(in: app, surface: "に", meaning: "particle", timeout: 20)
         await assertHighlight(in: app, region: page.rect(particle), present: true)
+        let definitionPixels = try ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame)
+        for text in ["particle", "indicates place or time", "1."] {
+            let label = app.staticTexts[text].firstMatch
+            XCTAssertTrue(label.isHittable)
+            XCTAssertGreaterThan(definitionPixels.contrastingTextFraction(in: label.frame), 0.01,
+                                 "Expected visible text for the definition label \(text)")
+        }
         // Check the neighbor's interior, outside the intentional 3-point padding.
         await assertHighlight(in: app, region: page.rect(verb.insetBy(dx: 4, dy: 6)), present: false)
         app.buttons["Close definition"].tap()
@@ -489,6 +496,16 @@ private struct ReaderScreenshot {
         fraction(in: rect) { red, green, blue in
             red > 170 && green > 150 && red - blue > 25 && green - blue > 20
         }
+    }
+
+    func contrastingTextFraction(in rect: CGRect) -> Double {
+        let dark = fraction(in: rect) { red, green, blue in
+            max(red, green, blue) < 160
+        }
+        let light = fraction(in: rect) { red, green, blue in
+            min(red, green, blue) > 190
+        }
+        return min(dark, light)
     }
 
     private func fraction(in rect: CGRect, matching predicate: (Int, Int, Int) -> Bool) -> Double {
