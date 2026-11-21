@@ -436,12 +436,17 @@ final class TokenizerServiceImpl: TokenizerService {
                 for i in line.glyphs.indices { line.glyphs[i].sourceDirection = sourceDirection }
                 if let last = line.glyphs.last {
                     let reference = Self.readingCoordinates(Run(glyphs: [last]), direction: sourceDirection)
-                    line.trailingPunctuation = delimiters.filter {
-                        guard $0.range.location >= NSMaxRange(last.range) else { return false }
-                        let position = Self.readingCoordinates(Run(glyphs: [$0]), direction: sourceDirection)
+                    // PDFKit can extract a sentence terminator before the body it follows.
+                    // Other marks, such as hesitation ellipses, still need source-order evidence.
+                    line.trailingPunctuation = delimiters.compactMap { delimiter -> (text: String, distance: CGFloat)? in
+                        guard delimiter.range.location >= NSMaxRange(last.range)
+                                || "。｡.．!！?？‼⁇⁈⁉".contains(delimiter.text) else { return nil }
+                        let position = Self.readingCoordinates(Run(glyphs: [delimiter]), direction: sourceDirection)
                         let along = position.along - reference.along
-                        return along > 0 && along < last.size * 1.6 && abs(position.column - reference.column) < last.size * 0.45
-                    }.min { $0.range.location < $1.range.location }?.text ?? ""
+                        guard along > 0, along < last.size * 1.6,
+                              abs(position.column - reference.column) < last.size * 0.45 else { return nil }
+                        return (delimiter.text, along)
+                    }.min { $0.distance < $1.distance }?.text ?? ""
                 }
                 return line
             }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-17T04:08:03.919465+00:00",
+  "generatedAt": "2026-11-21T19:31:41.185899+00:00",
   "auditExitStatus": 1,
   "semanticExitStatus": 0,
   "compilerFlags": [
@@ -28,8 +28,8 @@
     },
     {
       "filename": "TokenizerService.swift",
-      "byteCount": 69210,
-      "sha256": "ea40866deff49ac2b74ada6e96f52475f564c123ab98adba688f00c28c2286f1"
+      "byteCount": 69649,
+      "sha256": "e3a1b01739543bf5ba1b2d51cf97582e87330f861ed427b46a96bd12b32adad9"
     },
     {
       "filename": "jmdict.db",
@@ -60,8 +60,8 @@
   "reports": [
     {
       "filename": "manga-corpus-validation.json",
-      "byteCount": 3384674,
-      "sha256": "04e335cdebda00822137fbf57b5a6d2b4d2310e0ea4392981be0e63148b57b59"
+      "byteCount": 3384730,
+      "sha256": "d969a333ab525265d342d61dde5f9bc249f6d527874d31487b6c3107d687de3d"
     },
     {
       "filename": "manga-semantic-validation.json",

@@ -1,5 +1,11 @@
 # Embedded-text validation
 
+## Merge verification, November 21, 2026
+
+Xcode 27.2 and the iOS 27.2 simulator passed 138 Swift Testing tests, all five UI scenarios, and seven Python dictionary and signing checks. The UI regression checks rendered pixels for grammar labels and sense numbers. It failed before the contrast fix, even though the accessibility tree contained the labels. The repaired card was also inspected in light and dark mode.
+
+A generated two-column PDF exposed a sentence boundary lost when PDFKit extracted the period before its preceding character. Tapping `日` in `日。 本語` previously selected `日本語`. The tokenizer now locates sentence terminators from their printed positions. A page-level comparison in volume 15 confirmed that lookup across hesitation marks was preserved. The full-volume audit and semantic checks below were rerun with that change.
+
 ## Release verification, November 17, 2026
 
 Build 1.0.1, build number 2, combines the recovered bubble-context and gray-highlight work with the colloquial recognition fixes already merged in PR #4. Xcode 27.2 / iOS 27.2 validation passed 137 Swift Testing tests in 16 suites, including the five opt-in private-corpus/fixture checks, plus seven Python dictionary/signing checks. A signed Release build for the iPhone 15 Pro Max also passed code-signature verification. The final UI run passed the four reader/library-opening scenarios with zero failures. The deletion scenario passed on the same product source in the preceding run; the repeat skipped it because its disposable document had already been deleted. Pixel thresholds are unchanged, but screenshot sampling now checks each result directly instead of nesting capture inside an XCTest predicate waiter.
@@ -42,7 +48,7 @@ The audit taps every usable Japanese lexical glyph center, punctuation centers, 
 
 The final source-matched full-volume run counted 174,906 Japanese composed source characters: 174,904 resolved taps, zero unresolved taps, and zero source-mapping invariant failures. Two source ranges have zero-width PDFKit bounds on macOS 27.2.1: Yotsuba volume 2 page 99, UTF-16 offset 0, and volume 4 page 95, offset 3. The strict audit exits **1** for these defects; neither is waived or removed from the denominator.
 
-The audit exercised 82,290 blank probes and 1,632 punctuation probes, with 18 overlapping punctuation centers recorded separately. The 164,576 dictionary-backed taps and 10,328 dictionary misses measure coverage, not semantic correctness. A returned dictionary match can still be inappropriate to the sentence.
+The audit exercised 82,290 blank probes and 1,632 punctuation probes, with 18 overlapping punctuation centers recorded separately. The 164,576 dictionary-backed taps and 10,328 dictionary misses measure coverage. A returned dictionary match can still be inappropriate to the sentence.
 
 Independent reviewers selected words from rendered pages across chapters in all 15 volumes. The [semantic goldens](manga-semantic-goldens.json) check **164 words and 515 constituent body-glyph taps** for full surface, exact source positions, reading, dictionary status, and contextual meaning. The name case checks a cautious name hint without a fabricated reading. These are curated semantic checks; they do not label every word on every page.
 

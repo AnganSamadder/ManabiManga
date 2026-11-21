@@ -80,6 +80,28 @@ struct BubbleContextTests {
         }
     }
 
+    @Test func punctuationExtractedBeforeItsBodyStillSeparatesVerticalColumns() async throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700)).pdfData { renderer in
+            renderer.beginPage()
+            UIColor.black.setStroke()
+            renderer.cgContext.stroke(CGRect(x: 150, y: 50, width: 140, height: 160))
+            let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 24)]
+            for (glyph, x, y) in [("本", 185, 80), ("語", 185, 108), ("。", 220, 108), ("日", 220, 80)] {
+                (glyph as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: attributes)
+            }
+        }
+        let pdf = try #require(PDFDocument(data: data))
+        let page = try #require(pdf.page(at: 0))
+        let source = try #require(page.string) as NSString
+        let day = source.range(of: "日")
+        let period = source.range(of: "。")
+        try #require(day.location != NSNotFound && period.location < day.location)
+        let bounds = try #require(page.selection(for: day)).bounds(for: page)
+        let word = try #require(await TokenizerServiceImpl().tokenizeWord(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page))
+        #expect(word.surface == "日")
+        #expect(word.context == "日。 本語")
+    }
+
     @Test func sourceVerificationRejectsTheWrongOccurrenceEvenWithIdenticalText() throws {
         let pdf = try EmbeddedTextRegressionTests.pdf(["日本語。日本語"])
         let page = try #require(pdf.page(at: 0))
