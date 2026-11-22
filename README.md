@@ -31,7 +31,7 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 | --- | --- | --- | --- | --- |
 | Portrait | <a href="phone/library-portrait.png"><img src="phone/library-portrait.png" width="150" alt="Populated library, iPhone 18 Pro, portrait"></a> | <a href="duo/populated-library-closed-portrait.png"><img src="duo/populated-library-closed-portrait.png" width="150" alt="Populated library, Duo closed, portrait"></a> | <a href="duo/populated-library-half-portrait.png"><img src="duo/populated-library-half-portrait.png" width="150" alt="Populated library, Duo half-folded, portrait"></a> | <a href="duo/populated-library-flat-portrait.png"><img src="duo/populated-library-flat-portrait.png" width="150" alt="Populated library, Duo fully open, portrait"></a> |
 | Landscape left | <a href="phone/library-landscape.png"><img src="phone/library-landscape.png" width="150" alt="Populated library, iPhone 18 Pro, landscape"></a> | <a href="duo/populated-library-closed-landscape.png"><img src="duo/populated-library-closed-landscape.png" width="150" alt="Populated library, Duo closed, landscape"></a> | <a href="duo/populated-library-half-landscape.png"><img src="duo/populated-library-half-landscape.png" width="150" alt="Populated library, Duo half-folded, landscape"></a> | <a href="duo/populated-library-flat-landscape.png"><img src="duo/populated-library-flat-landscape.png" width="150" alt="Populated library, Duo fully open, landscape"></a> |
-| Landscape right | <a href="phone/library-landscape-right.png"><img src="phone/library-landscape-right.png" width="150" alt="Populated library, iPhone 18 Pro, landscape-right"></a> | <a href="duo/populated-library-closed-landscape-right.png"><img src="duo/populated-library-closed-landscape-right.png" width="150" alt="Populated library, Duo closed, landscape-right"></a> | <a href="duo/populated-library-half-landscape-right.png"><img src="duo/populated-library-half-landscape-right.png" width="150" alt="Populated library, Duo half-folded, landscape-right"></a> | — |
+| Landscape right | <a href="phone/library-landscape-right.png"><img src="phone/library-landscape-right.png" width="150" alt="Populated library, iPhone 18 Pro, landscape-right"></a> | <a href="duo/populated-library-closed-landscape-right.png"><img src="duo/populated-library-closed-landscape-right.png" width="150" alt="Populated library, Duo closed, landscape-right"></a> | <a href="duo/populated-library-half-landscape-right.png"><img src="duo/populated-library-half-landscape-right.png" width="150" alt="Populated library, Duo half-folded, landscape-right"></a> | <a href="duo/populated-library-flat-landscape-right.png"><img src="duo/populated-library-flat-landscape-right.png" width="150" alt="Populated library, Duo fully open, landscape-right"></a> |
 
 </details>
 
@@ -42,7 +42,7 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 | --- | --- | --- | --- | --- |
 | Portrait | <a href="phone/volumes-portrait.png"><img src="phone/volumes-portrait.png" width="150" alt="Choose a volume, iPhone 18 Pro, portrait"></a> | <a href="duo/series-volumes-closed-portrait.png"><img src="duo/series-volumes-closed-portrait.png" width="150" alt="Choose a volume, Duo closed, portrait"></a> | <a href="duo/series-volumes-half-portrait.png"><img src="duo/series-volumes-half-portrait.png" width="150" alt="Choose a volume, Duo half-folded, portrait"></a> | <a href="duo/series-volumes-flat-portrait.png"><img src="duo/series-volumes-flat-portrait.png" width="150" alt="Choose a volume, Duo fully open, portrait"></a> |
 | Landscape left | <a href="phone/volumes-landscape.png"><img src="phone/volumes-landscape.png" width="150" alt="Choose a volume, iPhone 18 Pro, landscape"></a> | <a href="duo/series-volumes-closed-landscape.png"><img src="duo/series-volumes-closed-landscape.png" width="150" alt="Choose a volume, Duo closed, landscape"></a> | <a href="duo/series-volumes-half-landscape.png"><img src="duo/series-volumes-half-landscape.png" width="150" alt="Choose a volume, Duo half-folded, landscape"></a> | <a href="duo/series-volumes-flat-landscape.png"><img src="duo/series-volumes-flat-landscape.png" width="150" alt="Choose a volume, Duo fully open, landscape"></a> |
-| Landscape right | <a href="phone/volumes-landscape-right.png"><img src="phone/volumes-landscape-right.png" width="150" alt="Choose a volume, iPhone 18 Pro, landscape-right"></a> | <a href="duo/series-volumes-closed-landscape-right.png"><img src="duo/series-volumes-closed-landscape-right.png" width="150" alt="Choose a volume, Duo closed, landscape-right"></a> | — | — |
+| Landscape right | <a href="phone/volumes-landscape-right.png"><img src="phone/volumes-landscape-right.png" width="150" alt="Choose a volume, iPhone 18 Pro, landscape-right"></a> | <a href="duo/series-volumes-closed-landscape-right.png"><img src="duo/series-volumes-closed-landscape-right.png" width="150" alt="Choose a volume, Duo closed, landscape-right"></a> | <a href="duo/series-volumes-half-landscape-right.png"><img src="duo/series-volumes-half-landscape-right.png" width="150" alt="Choose a volume, Duo half-folded, landscape-right"></a> | <a href="duo/series-volumes-flat-landscape-right.png"><img src="duo/series-volumes-flat-landscape-right.png" width="150" alt="Choose a volume, Duo fully open, landscape-right"></a> |
 
 </details>
 
@@ -53,7 +53,7 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 | --- | --- | --- | --- | --- |
 | Portrait | <a href="phone/reader-portrait.png"><img src="phone/reader-portrait.png" width="150" alt="Read, iPhone 18 Pro, portrait"></a> | <a href="duo/reader-closed-portrait.png"><img src="duo/reader-closed-portrait.png" width="150" alt="Read, Duo closed, portrait"></a> | <a href="duo/reader-half-portrait.png"><img src="duo/reader-half-portrait.png" width="150" alt="Read, Duo half-folded, portrait"></a> | <a href="duo/reader-flat-portrait.png"><img src="duo/reader-flat-portrait.png" width="150" alt="Read, Duo fully open, portrait"></a> |
 | Landscape left | <a href="phone/reader-landscape.png"><img src="phone/reader-landscape.png" width="150" alt="Read, iPhone 18 Pro, landscape"></a> | <a href="duo/reader-closed-landscape.png"><img src="duo/reader-closed-landscape.png" width="150" alt="Read, Duo closed, landscape"></a> | <a href="duo/reader-half-landscape.png"><img src="duo/reader-half-landscape.png" width="150" alt="Read, Duo half-folded, landscape"></a> | <a href="duo/reader-flat-landscape.png"><img src="duo/reader-flat-landscape.png" width="150" alt="Read, Duo fully open, landscape"></a> |
-| Landscape right | <a href="phone/reader-landscape-right.png"><img src="phone/reader-landscape-right.png" width="150" alt="Read, iPhone 18 Pro, landscape-right"></a> | <a href="duo/reader-closed-landscape-right.png"><img src="duo/reader-closed-landscape-right.png" width="150" alt="Read, Duo closed, landscape-right"></a> | — | — |
+| Landscape right | <a href="phone/reader-landscape-right.png"><img src="phone/reader-landscape-right.png" width="150" alt="Read, iPhone 18 Pro, landscape-right"></a> | <a href="duo/reader-closed-landscape-right.png"><img src="duo/reader-closed-landscape-right.png" width="150" alt="Read, Duo closed, landscape-right"></a> | <a href="duo/reader-half-landscape-right.png"><img src="duo/reader-half-landscape-right.png" width="150" alt="Read, Duo half-folded, landscape-right"></a> | <a href="duo/reader-flat-landscape-right.png"><img src="duo/reader-flat-landscape-right.png" width="150" alt="Read, Duo fully open, landscape-right"></a> |
 
 </details>
 
@@ -64,7 +64,18 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 | --- | --- | --- | --- | --- |
 | Portrait | <a href="phone/lookup-portrait.png"><img src="phone/lookup-portrait.png" width="150" alt="Look up a word, iPhone 18 Pro, portrait"></a> | <a href="duo/definition-closed-portrait.png"><img src="duo/definition-closed-portrait.png" width="150" alt="Look up a word, Duo closed, portrait"></a> | <a href="duo/definition-half-portrait.png"><img src="duo/definition-half-portrait.png" width="150" alt="Look up a word, Duo half-folded, portrait"></a> | <a href="duo/definition-flat-portrait.png"><img src="duo/definition-flat-portrait.png" width="150" alt="Look up a word, Duo fully open, portrait"></a> |
 | Landscape left | <a href="phone/lookup-landscape.png"><img src="phone/lookup-landscape.png" width="150" alt="Look up a word, iPhone 18 Pro, landscape"></a> | <a href="duo/definition-closed-landscape.png"><img src="duo/definition-closed-landscape.png" width="150" alt="Look up a word, Duo closed, landscape"></a> | <a href="duo/definition-half-landscape.png"><img src="duo/definition-half-landscape.png" width="150" alt="Look up a word, Duo half-folded, landscape"></a> | <a href="duo/definition-flat-landscape.png"><img src="duo/definition-flat-landscape.png" width="150" alt="Look up a word, Duo fully open, landscape"></a> |
-| Landscape right | <a href="phone/lookup-landscape-right.png"><img src="phone/lookup-landscape-right.png" width="150" alt="Look up a word, iPhone 18 Pro, landscape-right"></a> | <a href="duo/definition-closed-landscape-right.png"><img src="duo/definition-closed-landscape-right.png" width="150" alt="Look up a word, Duo closed, landscape-right"></a> | — | — |
+| Landscape right | <a href="phone/lookup-landscape-right.png"><img src="phone/lookup-landscape-right.png" width="150" alt="Look up a word, iPhone 18 Pro, landscape-right"></a> | <a href="duo/definition-closed-landscape-right.png"><img src="duo/definition-closed-landscape-right.png" width="150" alt="Look up a word, Duo closed, landscape-right"></a> | <a href="duo/definition-half-landscape-right.png"><img src="duo/definition-half-landscape-right.png" width="150" alt="Look up a word, Duo half-folded, landscape-right"></a> | <a href="duo/definition-flat-landscape-right.png"><img src="duo/definition-flat-landscape-right.png" width="150" alt="Look up a word, Duo fully open, landscape-right"></a> |
+
+</details>
+
+<details>
+<summary>While a word is being looked up</summary>
+
+| Orientation | iPhone 18 Pro | Duo closed | Duo half-folded | Duo fully open |
+| --- | --- | --- | --- | --- |
+| Portrait | <a href="phone/lookup-progress-portrait.png"><img src="phone/lookup-progress-portrait.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, portrait"></a> | — | — | — |
+| Landscape left | <a href="phone/lookup-progress-landscape.png"><img src="phone/lookup-progress-landscape.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, landscape"></a> | — | — | — |
+| Landscape right | <a href="phone/lookup-progress-landscape-right.png"><img src="phone/lookup-progress-landscape-right.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, landscape-right"></a> | — | — | — |
 
 </details>
 
@@ -75,7 +86,7 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 | --- | --- | --- | --- | --- |
 | Portrait | <a href="phone/zoom-portrait.png"><img src="phone/zoom-portrait.png" width="150" alt="Zoom in, iPhone 18 Pro, portrait"></a> | <a href="duo/zoomed-reader-closed-portrait.png"><img src="duo/zoomed-reader-closed-portrait.png" width="150" alt="Zoom in, Duo closed, portrait"></a> | <a href="duo/zoomed-reader-half-portrait.png"><img src="duo/zoomed-reader-half-portrait.png" width="150" alt="Zoom in, Duo half-folded, portrait"></a> | <a href="duo/zoomed-reader-flat-portrait.png"><img src="duo/zoomed-reader-flat-portrait.png" width="150" alt="Zoom in, Duo fully open, portrait"></a> |
 | Landscape left | <a href="phone/zoom-landscape.png"><img src="phone/zoom-landscape.png" width="150" alt="Zoom in, iPhone 18 Pro, landscape"></a> | <a href="duo/zoomed-reader-closed-landscape.png"><img src="duo/zoomed-reader-closed-landscape.png" width="150" alt="Zoom in, Duo closed, landscape"></a> | <a href="duo/zoomed-reader-half-landscape.png"><img src="duo/zoomed-reader-half-landscape.png" width="150" alt="Zoom in, Duo half-folded, landscape"></a> | <a href="duo/zoomed-reader-flat-landscape.png"><img src="duo/zoomed-reader-flat-landscape.png" width="150" alt="Zoom in, Duo fully open, landscape"></a> |
-| Landscape right | <a href="phone/zoom-landscape-right.png"><img src="phone/zoom-landscape-right.png" width="150" alt="Zoom in, iPhone 18 Pro, landscape-right"></a> | — | — | — |
+| Landscape right | <a href="phone/zoom-landscape-right.png"><img src="phone/zoom-landscape-right.png" width="150" alt="Zoom in, iPhone 18 Pro, landscape-right"></a> | <a href="duo/zoomed-reader-closed-landscape-right.png"><img src="duo/zoomed-reader-closed-landscape-right.png" width="150" alt="Zoom in, Duo closed, landscape-right"></a> | <a href="duo/zoomed-reader-half-landscape-right.png"><img src="duo/zoomed-reader-half-landscape-right.png" width="150" alt="Zoom in, Duo half-folded, landscape-right"></a> | — |
 
 </details>
 
@@ -146,6 +157,17 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 </details>
 
 <details>
+<summary>Start with a right-hand page</summary>
+
+| Orientation | iPhone 18 Pro | Duo closed | Duo half-folded | Duo fully open |
+| --- | --- | --- | --- | --- |
+| Portrait | — | — | — | — |
+| Landscape left | — | — | — | <a href="duo/first-page-pair-flat-landscape.png"><img src="duo/first-page-pair-flat-landscape.png" width="150" alt="Start with a right-hand page, Duo fully open, landscape"></a> |
+| Landscape right | — | — | — | <a href="duo/first-page-pair-flat-landscape-right.png"><img src="duo/first-page-pair-flat-landscape-right.png" width="150" alt="Start with a right-hand page, Duo fully open, landscape-right"></a> |
+
+</details>
+
+<details>
 <summary>Open the cover alone</summary>
 
 | Orientation | iPhone 18 Pro | Duo closed | Duo half-folded | Duo fully open |
@@ -175,6 +197,17 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 | Portrait | <a href="phone/import-progress-portrait.png"><img src="phone/import-progress-portrait.png" width="150" alt="Import in progress, iPhone 18 Pro, portrait"></a> | — | — | — |
 | Landscape left | <a href="phone/import-progress-landscape.png"><img src="phone/import-progress-landscape.png" width="150" alt="Import in progress, iPhone 18 Pro, landscape"></a> | — | — | — |
 | Landscape right | <a href="phone/import-progress-landscape-right.png"><img src="phone/import-progress-landscape-right.png" width="150" alt="Import in progress, iPhone 18 Pro, landscape-right"></a> | — | — | — |
+
+</details>
+
+<details>
+<summary>Keep the panned page when unfolding</summary>
+
+The left page was zoomed. After looking up 学校 on the right, the reader panned the left page, then unfolded upright. Page 3 stayed zoomed on the same part of the illustration.
+
+| Zoom the left page | After reading the right page | Pan the left page | Unfold upright |
+| --- | --- | --- | --- |
+| <a href="duo-pan-qa/book-left-leaf-zoomed.png"><img src="duo-pan-qa/book-left-leaf-zoomed.png" width="170" alt="Zoom the left page"></a> | <a href="duo-pan-qa/book-left-before-pan.png"><img src="duo-pan-qa/book-left-before-pan.png" width="170" alt="After reading the right page"></a> | <a href="duo-pan-qa/book-left-after-pan.png"><img src="duo-pan-qa/book-left-after-pan.png" width="170" alt="Pan the left page"></a> | <a href="duo-pan-qa/upright-left-page-after-pan.png"><img src="duo-pan-qa/upright-left-page-after-pan.png" width="170" alt="Unfold upright"></a> |
 
 </details>
 
