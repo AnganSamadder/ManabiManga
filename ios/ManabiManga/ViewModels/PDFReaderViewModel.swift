@@ -225,6 +225,7 @@ class PDFReaderViewModel: ObservableObject {
         
         // Create new save task
         saveTask = Task {
+            guard !Task.isCancelled else { return }
             do {
                 try await documentService.updateReadingPosition(
                     document.id,

@@ -8,7 +8,7 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testLibraryOpensAnImportedManga() throws {
-        let app = launchInPortrait()
+        let app = launchApp()
         let manga = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "yotsuba-v04-pages")).firstMatch
         for _ in 0..<6 {
             if manga.exists { break }
@@ -32,7 +32,7 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testSwipedLibraryCardDeletesOnlyItsDocument() throws {
-        let app = launchInPortrait()
+        let app = launchApp()
         let title = "Swipe deletion QA"
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         guard card.waitForExistence(timeout: 5) else {
@@ -69,7 +69,7 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testReaderWordSelectionHighlightNavigationAndZoom() async throws {
-        let app = launchInPortrait()
+        let app = launchApp()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
         guard fixture.waitForExistence(timeout: 5) else {
             throw XCTSkip("Stage ValidationCorpus/.seed-reader-ui and run LocalMangaCorpusTests.seedReaderInteractionFixture first.")
@@ -144,7 +144,7 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testBubbleContextSeparatesParticleAndVerbAndHighlightsNameWithPrintedRuby() async throws {
-        let app = launchInPortrait()
+        let app = launchApp()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bubble interaction QA")).firstMatch
         for _ in 0..<6 {
             if fixture.isHittable { break }
@@ -208,7 +208,7 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testReaderSelectionSurvivesRotationAndPinch() async throws {
-        let app = launchInPortrait()
+        let app = launchApp()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
         guard fixture.waitForExistence(timeout: 5) else {
             throw XCTSkip("Seed the optional Reader interaction QA fixture before this scenario.")
@@ -266,8 +266,7 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testDuoSpreadReadsRightToLeftAndLooksUpBothLeaves() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp(inPortrait: false)
         let title = "Duo spread QA"
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         guard fixture.waitForExistence(timeout: 5) else {
@@ -405,9 +404,10 @@ final class ManabiMangaUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchInPortrait() -> XCUIApplication {
-        XCUIDevice.shared.orientation = .portrait
+    private func launchApp(inPortrait: Bool = true) -> XCUIApplication {
+        if inPortrait { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
+        app.launchArguments += ["-com.apple.CoreData.ConcurrencyDebug", "1"]
         app.launch()
         return app
     }

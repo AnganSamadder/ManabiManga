@@ -13,10 +13,11 @@ import UIKit
 // MARK: - Protocol
 
 protocol DocumentService {
-    func importDocument(from url: URL) async throws -> Document
-    func fetchAllDocuments() async throws -> [Document]
-    func deleteDocument(_ id: UUID) async throws
-    func updateReadingPosition(_ id: UUID, page: Int, zoom: CGFloat) async throws
+    // Documents belong to the main-queue view context.
+    @MainActor func importDocument(from url: URL) async throws -> Document
+    @MainActor func fetchAllDocuments() async throws -> [Document]
+    @MainActor func deleteDocument(_ id: UUID) async throws
+    @MainActor func updateReadingPosition(_ id: UUID, page: Int, zoom: CGFloat) async throws
 }
 
 // MARK: - Errors
@@ -75,6 +76,41 @@ class DocumentServiceImpl: DocumentService {
     // MARK: - Import
     
     func importDocument(from url: URL) async throws -> Document {
+        let documentId = UUID()
+        let fileName = "\(documentId.uuidString).pdf"
+        let destinationURL = getPDFDirectory().appendingPathComponent(fileName)
+        let prepared = try await Self.prepareImport(from: url, to: destinationURL)
+
+        let context = persistenceController.container.viewContext
+        let document = Document(context: context)
+        document.id = documentId
+        document.title = prepared.title
+        document.fileName = fileName
+        document.currentPage = 0
+        document.zoomLevel = 1.0
+        document.thumbnailData = prepared.thumbnailData
+        document.dateAdded = Date()
+        document.lastOpened = Date()
+
+        if let seriesInfo = prepared.seriesInfo {
+            document.seriesName = seriesInfo.seriesName
+            document.volumeNumber = Int32(seriesInfo.volumeNumber)
+        }
+
+        do {
+            try context.save()
+        } catch {
+            context.delete(document)
+            try? fileManager.removeItem(at: destinationURL)
+            throw DocumentServiceError.storageError(underlying: error)
+        }
+
+        return document
+    }
+
+    @concurrent
+    private static func prepareImport(from url: URL, to destinationURL: URL) async throws
+        -> (title: String, thumbnailData: Data, seriesInfo: SeriesInfo?) {
         // Verify it's a PDF
         guard url.pathExtension.lowercased() == "pdf" else {
             throw DocumentServiceError.invalidPDFFile
@@ -93,55 +129,18 @@ class DocumentServiceImpl: DocumentService {
             throw DocumentServiceError.invalidPDFFile
         }
         
-        // Generate unique filename
-        let documentId = UUID()
-        let fileName = "\(documentId.uuidString).pdf"
-        let destinationURL = getPDFDirectory().appendingPathComponent(fileName)
+        let thumbnailData = try DocumentThumbnail.make(from: pdfDocument)
+        let title = extractTitle(from: pdfDocument, fallbackURL: url)
+        let seriesInfo = SeriesParser.parse(filename: url.lastPathComponent)
         
         // Copy file to app storage
         do {
-            try fileManager.copyItem(at: url, to: destinationURL)
+            try FileManager.default.copyItem(at: url, to: destinationURL)
         } catch {
             throw DocumentServiceError.copyFailed(underlying: error)
         }
         
-        // Generate thumbnail
-        let thumbnailData = try DocumentThumbnail.make(from: pdfDocument)
-        
-        // Extract title from PDF metadata or use filename
-        let title = extractTitle(from: pdfDocument, fallbackURL: url)
-        
-        // Parse series information from filename
-        let seriesInfo = SeriesParser.parse(filename: url.lastPathComponent)
-        
-        // Create Core Data entity
-        let context = persistenceController.container.viewContext
-        let document = Document(context: context)
-        document.id = documentId
-        document.title = title
-        document.fileName = fileName
-        document.currentPage = 0
-        document.zoomLevel = 1.0
-        document.thumbnailData = thumbnailData
-        document.dateAdded = Date()
-        document.lastOpened = Date()
-        
-        // Set series information if parsed successfully
-        if let seriesInfo = seriesInfo {
-            document.seriesName = seriesInfo.seriesName
-            document.volumeNumber = Int32(seriesInfo.volumeNumber)
-        }
-        
-        // Save to Core Data
-        do {
-            try context.save()
-        } catch {
-            // Clean up file if Core Data save fails
-            try? fileManager.removeItem(at: destinationURL)
-            throw DocumentServiceError.storageError(underlying: error)
-        }
-        
-        return document
+        return (title, thumbnailData, seriesInfo)
     }
     
     // MARK: - Fetch
@@ -214,7 +213,7 @@ class DocumentServiceImpl: DocumentService {
     
     // MARK: - Helper Methods
     
-    private func extractTitle(from pdfDocument: PDFDocument, fallbackURL: URL) -> String {
+    private static func extractTitle(from pdfDocument: PDFDocument, fallbackURL: URL) -> String {
         // Try to get title from PDF metadata
         if let title = pdfDocument.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String,
            !title.isEmpty {
