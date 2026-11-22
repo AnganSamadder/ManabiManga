@@ -62,6 +62,11 @@ struct WordCopyOptions: Equatable {
             case "れ", "る": break
             default: return nil
             }
+        } else if (base.hasSuffix("良い") || base.hasSuffix("好い")),
+                  reading.hasSuffix("いい"), let initial = kanaEnding.first, "かくけ".contains(initial) {
+            // 良い and 好い can be read いい in the base form. Endings like かった
+            // and く use the よ stem, including inside compounds.
+            readingStem = String(readingStem.dropLast()) + "よ"
         }
         return readingStem + kanaEnding
     }

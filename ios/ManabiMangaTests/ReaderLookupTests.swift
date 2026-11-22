@@ -138,6 +138,24 @@ struct ReaderLookupTests {
         model.dismissPopover()
     }
 
+    @Test func tappingAnInflectedAdjectiveWithoutRubyPreparesItsSpokenReading() async throws {
+        let fixture = try ReaderFixture()
+        let pdf = try EmbeddedTextRegressionTests.pdf(["格好良かった"])
+        let page = try #require(pdf.page(at: 0))
+        let glyph = try #require(pdf.findString("良", withOptions: []).first)
+        let bounds = glyph.bounds(for: page)
+        let dictionary = DictionaryServiceImpl.shared
+        let model = fixture.model(dictionary: dictionary, tokenizer: TokenizerServiceImpl(dictionary: dictionary))
+        model.pdfDocument = pdf
+
+        await model.handleWordTap(at: CGPoint(x: bounds.midX, y: bounds.midY), on: page).value
+
+        #expect(model.selectedWord?.surface == "格好良かった")
+        #expect(model.selectedWord?.annotationReading == nil)
+        #expect(model.wordCopyOptions?.exact.hiragana == "かっこよかった")
+        #expect(model.wordCopyOptions?.dictionary?.hiragana == "かっこいい")
+    }
+
     @Test func tappingOutsideThePageDismissesTheSelection() throws {
         let fixture = try ReaderFixture()
         var dismissCount = 0
