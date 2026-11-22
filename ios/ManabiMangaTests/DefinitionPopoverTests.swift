@@ -23,6 +23,15 @@ struct DefinitionPopoverTests {
         }
     }
 
+    @Test func rightToLeftCardUsesThePhysicalWordAnchor() throws {
+        let size = CGSize(width: 700, height: 600)
+        let anchor = CGRect(x: 610, y: 120, width: 40, height: 30)
+        try withHostedCard(anchor: anchor, glossCount: 1, size: size, direction: .rightToLeft) { view, placement in
+            let rows = try materialRows(in: view, x: placement.frame.maxX - 20)
+            #expect(rows.count > 90)
+        }
+    }
+
     @Test func longCardCapsItsHeightAndScrollsToTheEnd() throws {
         let anchor = CGRect(x: 160, y: 120, width: 64, height: 30)
         try withHostedCard(anchor: anchor, glossCount: 24) { view, placement in
@@ -43,7 +52,8 @@ struct DefinitionPopoverTests {
         }
     }
 
-    private func withHostedCard(anchor: CGRect, glossCount: Int, verify: (UIView, DefinitionCardPlacement) throws -> Void) throws {
+    private func withHostedCard(anchor: CGRect, glossCount: Int, size: CGSize? = nil, direction: LayoutDirection = .leftToRight, verify: (UIView, DefinitionCardPlacement) throws -> Void) throws {
+        let viewport = size ?? self.viewport
         let keyWindow = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
@@ -56,7 +66,7 @@ struct DefinitionPopoverTests {
         let host = UIHostingController(rootView: ZStack {
             Color.blue
             DefinitionPopoverContainer(result: result, anchorBounds: anchor, fontSize: .medium, onDismiss: {})
-        }.environment(\.colorScheme, .light).ignoresSafeArea())
+        }.environment(\.layoutDirection, direction).environment(\.colorScheme, .light).ignoresSafeArea())
         host.view.frame = CGRect(origin: .zero, size: viewport)
         window.addSubview(host.view)
         defer { host.view.removeFromSuperview() }

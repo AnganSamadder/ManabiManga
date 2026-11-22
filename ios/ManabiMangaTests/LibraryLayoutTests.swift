@@ -31,6 +31,33 @@ struct LibraryLayoutTests {
         #expect(columnPositions.sorted { $0.lowerBound < $1.lowerBound } == expected)
     }
 
+    @MainActor @Test func rightToLeftStatusRendersOnItsPhysicalPanel() throws {
+        let content = ZStack {
+            Color.white
+            FoldStatusPanel(frame: CGRect(x: 0, y: 0, width: 470, height: 100)) {
+                HStack(spacing: 0) { Color.black; Color.gray }.frame(width: 450, height: 60)
+            }
+        }
+        .frame(width: 840, height: 100)
+        .environment(\.layoutDirection, .rightToLeft)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage)
+        func shade(_ x: Int) throws -> UInt8 {
+            let sample = try #require(image.cropping(to: CGRect(x: x, y: 50, width: 1, height: 1)))
+            var gray: UInt8 = 0
+            let context = try #require(CGContext(data: &gray, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+                                                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return gray
+        }
+        // RTL puts the first (black) item on the right within the left physical panel.
+        #expect(try shade(400) < 20)
+        #expect(try shade(80) > 40)
+        #expect(try shade(480) > 245)
+        #expect(try shade(800) > 245)
+    }
+
     @Test func tabletopKeepsTheImportActionBelowTheScrollableLibrary() {
         let size = CGSize(width: 640, height: 840)
         let fold = CGRect(x: -20, y: 334, width: 680, height: 28)

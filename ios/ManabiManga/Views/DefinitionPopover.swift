@@ -13,6 +13,7 @@ private let definitionDetailColor = Color.primary.opacity(0.72)
 // MARK: - Popover Container
 
 struct DefinitionPopoverContainer: View {
+    @Environment(\.layoutDirection) private var direction
     let result: DictionaryResult
     let anchorBounds: CGRect
     let fontSize: PopoverFontSize
@@ -68,6 +69,7 @@ struct DefinitionPopoverContainer: View {
                     scrollableSenses
                 }
             }
+            .environment(\.layoutDirection, direction)
             .padding(12)
             .frame(width: placement.frame.width)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -79,6 +81,7 @@ struct DefinitionPopoverContainer: View {
             .accessibilityIdentifier("definition.card")
             .frame(width: placement.frame.width, height: placement.frame.height, alignment: placement.alignment)
             .position(x: placement.frame.midX, y: placement.frame.midY)
+            .environment(\.layoutDirection, .leftToRight)
         }
     }
 

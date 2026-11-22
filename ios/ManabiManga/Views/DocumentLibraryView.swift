@@ -182,7 +182,7 @@ struct LibraryLayout {
     init(regions: MangaBookLayout, trailingOnLeft: Bool, largeText: Bool) {
         let control = regions.interactionRegion(trailingOnLeft: trailingOnLeft)
         let standardColumns = [GridItem(largeText ? .flexible() : .adaptive(minimum: Self.minimumCardWidth),
-                                        spacing: Self.spacing)]
+                                        spacing: Self.spacing, alignment: .top)]
         switch regions {
         case let .book(left, right, folded) where folded && !largeText:
             statusRegion = control
@@ -211,7 +211,7 @@ struct LibraryLayout {
         let columnWidth = (available - CGFloat(count - 1) * spacing) / CGFloat(count)
         return (0..<count).map { index in
             let gap = index == count - 1 ? gapAfterPanel + 2 * spacing : spacing
-            return GridItem(.fixed(columnWidth), spacing: gap)
+            return GridItem(.fixed(columnWidth), spacing: gap, alignment: .top)
         }
     }
 }

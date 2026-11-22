@@ -30,10 +30,22 @@ struct FoldStatusPanel<Content: View>: View {
 
 extension View {
     func inFoldRegion(_ frame: CGRect) -> some View {
-        self.frame(width: frame.width, height: frame.height)
+        modifier(PhysicalRegionFrame(rect: frame))
+    }
+}
+
+private struct PhysicalRegionFrame: ViewModifier {
+    @Environment(\.layoutDirection) private var direction
+    let rect: CGRect
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.layoutDirection, direction)
+            .frame(width: rect.width, height: rect.height)
             .clipped()
             .contentShape(Rectangle())
-            .position(x: frame.midX, y: frame.midY)
+            .position(x: rect.midX, y: rect.midY)
+            .environment(\.layoutDirection, .leftToRight)
     }
 }
 
