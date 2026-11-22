@@ -102,9 +102,9 @@ struct PDFReaderView: View {
                 let regions = geometry.readerDisplayRegions
                 let layout = MangaBookLayout(size: geometry.size, division: regions.division, posture: posture,
                                              compactHeight: verticalSizeClass == .compact,
-                                             flatDivision: regions.flatDivision, occlusions: regions.occlusions)
+                                             flatDivision: regions.flatDivision)
                 MangaReaderCanvas(model: viewModel, document: pdfDocument, layout: layout,
-                                  safeFrame: safeFrame)
+                                  safeFrame: safeFrame, occlusions: geometry.readerPaperOcclusions(regions, safe: safeFrame))
             }
             .ignoresSafeArea()
         }

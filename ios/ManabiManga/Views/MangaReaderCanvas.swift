@@ -12,6 +12,7 @@ struct MangaReaderCanvas: View {
     let document: PDFDocument
     let layout: MangaBookLayout
     let safeFrame: CGRect
+    let occlusions: [CGRect]
 
     private var spread: MangaSpread {
         MangaSpread(page: model.currentPage, count: document.pageCount, firstPageLayout: model.firstPageLayout)
@@ -20,8 +21,12 @@ struct MangaReaderCanvas: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color(uiColor: .systemBackground)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: blankTapped)
+                .accessibilityHidden(true)
             switch layout {
-            case .single(let frame):
+            case .single(let bounds):
+                let frame = paperFrame(on: model.currentPage, in: bounds)
                 pageView()
                     .overlay { lookup(on: frame) }
                     .inReaderFrame(frame)
@@ -32,6 +37,7 @@ struct MangaReaderCanvas: View {
                 if !folded && !spread.isCover {
                     Rectangle()
                         .fill(.secondary.opacity(0.2))
+                        .allowsHitTesting(false)
                         .inReaderFrame(CGRect(x: left.maxX, y: left.minY, width: max(0, right.minX - left.maxX), height: left.height))
                         .accessibilityHidden(true)
                 }
@@ -45,12 +51,13 @@ struct MangaReaderCanvas: View {
                     leaf(spread.first, frame: right, spineOnRight: false)
                     if let second = spread.second { leaf(second, frame: left, spineOnRight: true) }
                 }
-            case let .tabletop(page, desk):
+            case let .tabletop(bounds, desk):
+                let page = paperFrame(on: model.currentPage, in: bounds)
                 let lookupFitsDesk = desk.height >= 260
                 pageView()
                     .overlay { if !lookupFitsDesk { lookup(on: page) } }
                     .inReaderFrame(page)
-                Color(uiColor: .secondarySystemBackground)
+                Color(uiColor: .systemBackground)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: blankTapped)
                     .inReaderFrame(desk)
@@ -92,7 +99,8 @@ struct MangaReaderCanvas: View {
 
     private func usable(_ frame: CGRect) -> CGRect {
         let safe = frame.intersection(safeFrame)
-        return safe.isNull ? frame : safe
+        guard !safe.isNull else { return frame }
+        return occlusions.reduce(safe) { $0.avoiding($1) }
     }
 
     @ViewBuilder
@@ -169,19 +177,15 @@ struct MangaReaderCanvas: View {
         if let target = forward ? spread.next : spread.previous { model.currentPage = target }
     }
 
+    private func paperFrame(on index: Int, in bounds: CGRect, spineOnRight: Bool? = nil) -> CGRect {
+        guard let page = document.page(at: index) else { return bounds }
+        let box = page.bounds(for: .cropBox)
+        let size = abs(page.rotation % 180) == 90 ? CGSize(width: box.height, height: box.width) : box.size
+        return MangaPaperLayout.viewport(in: bounds, page: size, spineOnRight: spineOnRight, occlusions: occlusions)
+    }
+
     private func leaf(_ index: Int, frame: CGRect, spineOnRight: Bool? = nil) -> some View {
-        var paper = frame
-        if let spineOnRight, let page = document.page(at: index) {
-            // Keep the printed inside edges against the spine when the leaf is wider than the page.
-            let box = page.bounds(for: .cropBox)
-            let rotated = abs(page.rotation % 180) == 90
-            let width = rotated ? box.height : box.width
-            let height = rotated ? box.width : box.height
-            if width > 0, height > 0 {
-                paper.size.width = min(frame.width, frame.height * width / height)
-                if spineOnRight { paper.origin.x = frame.maxX - paper.width }
-            }
-        }
+        let paper = paperFrame(on: index, in: frame, spineOnRight: spineOnRight)
         return pageView(index: index)
             // A new printed page gets its own native view. Replacing the document
             // of a focused PDFView during a SwiftUI update reenters the responder graph.
@@ -203,8 +207,8 @@ struct MangaReaderCanvas: View {
             viewportMemory: model.viewportMemory,
             selectedWord: model.selectedWord,
             onWordTap: { point, page in
-                if let index { model.currentPage = index }
-                model.handleWordTap(at: point, on: page, onMiss: blankTapped, onWordRecognized: { setControls(false) })
+                model.handleWordTap(at: point, on: page, focusPageIndex: index, onMiss: blankTapped,
+                                    onWordRecognized: { setControls(false) })
             },
             onPageChange: { model.dismissPopover() },
             onBlankTap: blankTapped,

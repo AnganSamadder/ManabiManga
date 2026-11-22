@@ -272,6 +272,18 @@ final class ManabiMangaUITests: XCTestCase {
             close.tap()
             assertDefinitionDismissed(in: app)
             await assertHighlight(in: app, region: page.rect(school), present: false)
+            if isLandscape {
+                let readerWindow = app.windows.firstMatch
+                let window = readerWindow.frame
+                // Tap the camera-side matte, above the camera and clear of the system back edge.
+                let matte = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: 28 / window.width, dy: 0.18))
+                XCTAssertFalse(page.frame.contains(matte.screenPoint))
+                showReaderControls(in: app, at: matte)
+                assertProgress("2 / 2", readerProgress(in: app))
+                assertSamePageFrame(page.frame, try fittedPage(in: app).frame)
+                matte.tap()
+                assertReaderControlsHidden(in: app)
+            }
             // A fresh tap must use the new coordinate transform, not the old one.
             tap(in: app, at: page.point(school.midX, school.midY))
             assertDefinition(in: app, surface: "学校", meaning: "school")
@@ -322,14 +334,29 @@ final class ManabiMangaUITests: XCTestCase {
         chooseFirstPage("Right-hand page")
         for _ in 0..<2 where previous.isEnabled { previous.tap() }
         assertProgress("1–2 / 5", progress)
+        // On Duo, the application frame can describe the outer display. Use the reader window for screen coordinates.
+        let readerWindow = app.windows.firstMatch
+        let window = readerWindow.frame
+        let pose = ProcessInfo.processInfo.environment["MANABI_DUO_POSE"]
+        let firstLeft = pdfPage(in: app, word: "日本語")
         let firstRight = pdfPage(in: app, word: "漫画")
-        XCTAssertGreaterThan(firstRight.frame.midX, pdfPage(in: app, word: "日本語").frame.midX)
+        XCTAssertGreaterThan(firstRight.frame.midX, firstLeft.frame.midX)
         let spreadFrame = firstRight.frame
         let firstBlank = blankCoordinate(on: firstRight)
         firstBlank.tap()
         assertReaderControlsHidden(in: app)
         assertSamePageFrame(spreadFrame, firstRight.frame)
         showReaderControls(in: app, at: firstBlank)
+        if pose == "flat" {
+            XCTAssertLessThan(firstLeft.frame.maxX, firstRight.frame.minX)
+            let spineX = (firstLeft.frame.maxX + firstRight.frame.minX) / 2
+            let spine = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: (spineX - window.minX) / window.width, dy: 0.5))
+            spine.tap()
+            assertReaderControlsHidden(in: app)
+            showReaderControls(in: app, at: spine)
+            assertProgress("1–2 / 5", progress)
+            assertSamePageFrame(spreadFrame, firstRight.frame)
+        }
         next.tap()
         assertProgress("3–4 / 5", progress)
         // Change the pairing while a printed page has handled an actual word tap.
@@ -351,19 +378,23 @@ final class ManabiMangaUITests: XCTestCase {
         assertProgress("1 / 5", progress)
         XCTAssertTrue(next.isEnabled)
         XCTAssertFalse(previous.isEnabled)
-        // XCTest's application frame can represent the outer display. The
-        // window and PDFKit's rendered accessibility elements share coordinates.
-        let readerWindow = app.windows.firstMatch
-        let window = readerWindow.frame
         let cover = pdfPage(in: app, word: "漫画").frame
         XCTAssertEqual(cover.width / cover.height, 500.0 / 700.0, accuracy: 0.04)
-        let pose = ProcessInfo.processInfo.environment["MANABI_DUO_POSE"]
         switch pose {
         case "book":
             XCTAssertLessThan(cover.maxX, window.midX, "The folded cover must stay on one side of the hinge")
         case "flat":
             XCTAssertLessThan(cover.minX, window.midX)
             XCTAssertGreaterThan(cover.maxX, window.midX, "The flat cover must be allowed to cross the display midpoint")
+            let gutter = window.maxX - cover.maxX
+            if gutter > 56 {
+                let matte = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: 1 - gutter / (2 * window.width), dy: 0.25))
+                matte.tap()
+                assertReaderControlsHidden(in: app)
+                showReaderControls(in: app, at: matte)
+                assertProgress("1 / 5", progress)
+                assertSamePageFrame(cover, pdfPage(in: app, word: "漫画").frame)
+            }
         default: break
         }
 

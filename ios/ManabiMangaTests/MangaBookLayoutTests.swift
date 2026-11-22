@@ -102,6 +102,23 @@ struct MangaBookLayoutTests {
                     == .single(CGRect(origin: .zero, size: bounds)))
         }
     }
+    @Test func cameraInMatteKeepsTheOriginalPaperCenter() {
+        let frame = CGRect(x: 0, y: 0, width: 932, height: 430)
+        let paper = CGSize(width: 500, height: 700)
+        for x: CGFloat in [0, 878] {
+            let camera = CGRect(x: x, y: 175, width: 54, height: 80)
+            #expect(MangaPaperLayout.viewport(in: frame, page: paper, occlusions: [camera]) == frame)
+        }
+    }
+
+    @Test func obstructionOverPrintKeepsTheLargestUncroppedSheet() {
+        let frame = CGRect(x: 0, y: 0, width: 500, height: 700)
+        let camera = CGRect(x: 205, y: 0, width: 90, height: 40)
+        let viewport = MangaPaperLayout.viewport(in: frame, page: frame.size, occlusions: [camera])
+        #expect(viewport == CGRect(x: 0, y: 40, width: 500, height: 660))
+        #expect(viewport.intersection(camera).isEmpty)
+    }
+
     @Test func coldOpenUsesInactiveFoldAndKeepsCamerasOutOfTheBook() {
         let size = CGSize(width: 900, height: 640)
         let hinge = CGRect(x: 470, y: 0, width: 0, height: 640)

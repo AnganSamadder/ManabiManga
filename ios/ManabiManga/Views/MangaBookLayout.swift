@@ -99,19 +99,54 @@ enum MangaBookLayout: Equatable {
     }
 }
 
-private extension CGRect {
-    func cutVertically(from start: CGFloat, to end: CGFloat) -> (CGRect, CGRect) {
+/// The viewport can include matte under a camera. Move the paper only when the print itself is obstructed.
+enum MangaPaperLayout {
+    static func viewport(in frame: CGRect, page: CGSize, spineOnRight: Bool? = nil,
+                         occlusions: [CGRect]) -> CGRect {
+        guard page.width > 0, page.height > 0, !frame.isEmpty else { return frame }
+        func printedPage(in area: CGRect) -> CGRect {
+            let scale = min(area.width / page.width, area.height / page.height)
+            let size = CGSize(width: page.width * scale, height: page.height * scale)
+            let x = spineOnRight.map { $0 ? area.maxX - size.width : area.minX } ?? (area.midX - size.width / 2)
+            return CGRect(x: x, y: area.midY - size.height / 2, width: size.width, height: size.height)
+        }
+
+        var areas = [frame]
+        for obstruction in occlusions {
+            areas = areas.flatMap { area in
+                if printedPage(in: area).intersection(obstruction).isEmpty { return [area] }
+                return area.unobstructedAreas(beside: obstruction)
+            }
+        }
+        let ideal = printedPage(in: frame)
+        let area = areas.max { lhs, rhs in
+            let a = printedPage(in: lhs), b = printedPage(in: rhs)
+            if a.width != b.width { return a.width < b.width }
+            return hypot(a.midX - ideal.midX, a.midY - ideal.midY) > hypot(b.midX - ideal.midX, b.midY - ideal.midY)
+        } ?? frame
+        guard spineOnRight != nil else { return area }
+        let print = printedPage(in: area)
+        return CGRect(x: print.minX, y: area.minY, width: print.width, height: area.height)
+    }
+}
+
+extension CGRect {
+    fileprivate func cutVertically(from start: CGFloat, to end: CGFloat) -> (CGRect, CGRect) {
         (CGRect(x: minX, y: minY, width: start - minX, height: height),
          CGRect(x: end, y: minY, width: maxX - end, height: height))
     }
 
     /// Keep the largest uninterrupted rectangle beside an active camera or other occlusion.
     func avoiding(_ obstruction: CGRect) -> CGRect {
+        unobstructedAreas(beside: obstruction).max { $0.width * $0.height < $1.width * $1.height } ?? self
+    }
+
+    fileprivate func unobstructedAreas(beside obstruction: CGRect) -> [CGRect] {
         let blocked = intersection(obstruction)
-        guard !blocked.isNull, !blocked.isEmpty else { return self }
+        guard !blocked.isEmpty else { return [self] }
         let (left, right) = cutVertically(from: blocked.minX, to: blocked.maxX)
         let top = CGRect(x: minX, y: minY, width: width, height: blocked.minY - minY)
         let bottom = CGRect(x: minX, y: blocked.maxY, width: width, height: maxY - blocked.maxY)
-        return [left, right, top, bottom].max { $0.width * $0.height < $1.width * $1.height } ?? self
+        return [left, right, top, bottom].filter { !$0.isEmpty }
     }
 }

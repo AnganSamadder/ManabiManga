@@ -16,7 +16,7 @@ class PDFReaderViewModel: ObservableObject {
         didSet {
             if currentPage != oldValue {
                 viewportMemory.cancelPendingNavigation()
-                dismissPopover()
+                if currentPage != lookupFocusPageIndex { dismissPopover() }
             }
         }
     }
@@ -53,6 +53,7 @@ class PDFReaderViewModel: ObservableObject {
     private var saveTask: Task<Void, Never>?
     private var lookupTask: Task<Void, Never>?
     private var lookupID = UUID()
+    private var lookupFocusPageIndex: Int?
     
     var popoverFontSize: PopoverFontSize {
         settingsService.popoverFontSize
@@ -147,12 +148,14 @@ class PDFReaderViewModel: ObservableObject {
     func handleWordTap(
         at point: CGPoint,
         on page: PDFPage,
+        focusPageIndex: Int? = nil,
         onMiss: (@MainActor () -> Void)? = nil,
         onWordRecognized: (@MainActor () -> Void)? = nil
     ) -> Task<Void, Never> {
         dismissPopover()
         let requestID = lookupID
-        let requestedPage = currentPage
+        let previousPageIndex = currentPage
+        let selectionPageIndex = focusPageIndex ?? previousPageIndex
         let task = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             let loadingTask = Task { [weak self] in
@@ -171,12 +174,18 @@ class PDFReaderViewModel: ObservableObject {
 
             let word = await self.tokenizerService.tokenizeWord(at: point, on: page)
             guard !Task.isCancelled, self.lookupID == requestID,
-                  self.currentPage == requestedPage else { return }
+                  self.currentPage == previousPageIndex else { return }
             guard let word else {
                 onMiss?()
                 return
             }
 
+            if selectionPageIndex != previousPageIndex {
+                // A recognized word moves focus while keeping its own lookup alive.
+                self.lookupFocusPageIndex = selectionPageIndex
+                self.currentPage = selectionPageIndex
+                self.lookupFocusPageIndex = nil
+            }
             // The wrapper paints this selection before the definition finishes loading.
             self.selectedWord = word
             onWordRecognized?()
@@ -188,7 +197,7 @@ class PDFReaderViewModel: ObservableObject {
                 result = await self.dictionaryService.lookup(word.surface, lemma: word.lemma)
             }
             guard !Task.isCancelled, self.lookupID == requestID,
-                  self.currentPage == requestedPage else { return }
+                  self.currentPage == selectionPageIndex else { return }
             let nameHint: DictionaryResult?
             if result == nil || result?.status == .notFound {
                 nameHint = JapaneseNameEvidence.likelyName(surface: word.surface,

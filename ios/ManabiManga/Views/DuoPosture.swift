@@ -51,6 +51,20 @@ struct ReaderDisplayRegions {
 }
 
 extension GeometryProxy {
+    nonisolated func readerPaperOcclusions(_ regions: ReaderDisplayRegions, safe: CGRect) -> [CGRect] {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        if #available(iOS 27.1, *) { return regions.occlusions }
+        // Earlier systems expose camera clearance through safe areas instead of reserved regions.
+        let canvas = CGRect(origin: .zero, size: size)
+        return [CGRect(x: 0, y: 0, width: size.width, height: safe.minY),
+                CGRect(x: 0, y: 0, width: safe.minX, height: size.height),
+                CGRect(x: safe.maxX, y: 0, width: size.width - safe.maxX, height: size.height)]
+            .map { $0.intersection(canvas) }.filter { !$0.isEmpty }
+        #else
+        return []
+        #endif
+    }
+
     nonisolated var readerDisplayRegions: ReaderDisplayRegions {
         #if os(iOS) && !targetEnvironment(macCatalyst)
         if #available(iOS 27.1, *) {
