@@ -19,6 +19,8 @@ struct DictionaryResult: Sendable {
     var status: DictionaryStatus = .found
     var entryID: Int? = nil
     var grammarNotes: [String] = []
+    /// The lookup spelling after a verified transformation, before choosing the displayed headword.
+    var matchedForm: String? = nil
 }
 
 struct Gloss: Sendable {
@@ -137,7 +139,11 @@ actor DictionaryServiceImpl: DictionaryService {
         // it. This resolves した -> する without blindly trusting an unrelated lemma.
         if let lemma = lemma.map(Self.normalize), lemma != normalized,
            let form = deinflections.first(where: { $0.term == lemma }) {
-            matches.append(contentsOf: resolveLexeme(lemma, requiredPOS: form.partsOfSpeech))
+            matches.append(contentsOf: resolveLexeme(lemma, requiredPOS: form.partsOfSpeech).map {
+                var match = $0
+                match.result.matchedForm = form.term
+                return match
+            })
         }
         matches.append(contentsOf: resolveLexeme(normalized))
         matches.append(contentsOf: resolveInflections(normalized, forms: deinflections))
@@ -269,6 +275,7 @@ actor DictionaryServiceImpl: DictionaryService {
                 var match = $0
                 match.inflectionSteps = form.steps
                 match.result.grammarNotes = form.notes
+                match.result.matchedForm = form.term
                 match.usesIrregularParadigm = form.usesIrregularParadigm
                 return match
             })
@@ -296,7 +303,13 @@ actor DictionaryServiceImpl: DictionaryService {
                     "v5s", "v5t", "v5n", "v5b", "v5m", "v5r", "v5r-i",
                     "v5aru", "vk", "vs-i", "vs-s", "adj-i", "adj-ix"
                 ])
-                if !writtenBase.isEmpty { return writtenBase }
+                if !writtenBase.isEmpty {
+                    return writtenBase.map {
+                        var match = $0
+                        match.result.matchedForm = stem
+                        return match
+                    }
+                }
             }
         }
         return []
@@ -339,7 +352,11 @@ actor DictionaryServiceImpl: DictionaryService {
         let suru: Set<String> = ["vs", "vs-i", "vs-s"]
         guard term.hasSuffix("する"), term.count > 2,
               requiredPOS == nil || !suru.isDisjoint(with: requiredPOS!) else { return [] }
-        return resolve(String(term.dropLast(2)), requiredPOS: ["vs"])
+        return resolve(String(term.dropLast(2)), requiredPOS: ["vs"]).map {
+            var match = $0
+            match.result.matchedForm = term
+            return match
+        }
     }
 
     private func combine(_ matches: [ResolvedMatch]) -> DictionaryResult? {

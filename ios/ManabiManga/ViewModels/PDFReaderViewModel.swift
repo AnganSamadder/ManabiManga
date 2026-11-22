@@ -40,6 +40,7 @@ class PDFReaderViewModel: ObservableObject {
     @Published var showDefinitionPopover = false
     @Published var isLookingUp = false
     @Published var wordAnchorBounds: CGRect = .zero
+    private(set) var wordCopyOptions: WordCopyOptions?
     
     let viewportMemory = ReaderViewportMemory()
     let document: Document
@@ -206,13 +207,16 @@ class PDFReaderViewModel: ObservableObject {
                 // A real definition or dictionary failure must not become a guess.
                 nameHint = nil
             }
-            self.dictionaryResult = nameHint ?? result ?? DictionaryResult(
+            let definition = nameHint ?? result ?? DictionaryResult(
                 word: word.surface,
                 reading: "",
                 glosses: [],
                 source: .local,
                 status: .notFound
             )
+            self.wordCopyOptions = WordCopyOptions(surface: word.surface, result: definition,
+                                                   annotationReading: word.annotationReading)
+            self.dictionaryResult = definition
             self.showDefinitionPopover = true
         }
         lookupTask = task
@@ -230,6 +234,7 @@ class PDFReaderViewModel: ObservableObject {
         lookupTask = nil
         isLookingUp = false
         showDefinitionPopover = false
+        wordCopyOptions = nil
         dictionaryResult = nil
         selectedWord = nil
         wordAnchorBounds = .zero
