@@ -8,31 +8,31 @@
 import SwiftUI
 
 struct DocumentLibraryView: View {
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @StateObject private var viewModel = DocumentViewModel()
     @State private var selectedDocument: Document?
     
     var body: some View {
         NavigationStack {
-            Group {
-                if viewModel.isImporting {
-                    importProgressView
-                } else if viewModel.isLoading {
-                    ProgressView("Loading documents...")
-                } else if viewModel.documents.isEmpty {
-                    emptyStateView
-                } else {
-                    documentGridView
-                }
+            GeometryReader { geometry in
+                let regions = geometry.activeFoldLayout
+                let trailingOnLeft = direction == .rightToLeft
+                let layout = LibraryLayout(regions: regions, trailingOnLeft: trailingOnLeft,
+                                           largeText: dynamicTypeSize.isAccessibilitySize)
+                libraryContent(layout: layout)
+                    .toolbar {
+                        if layout.importRegion == nil && !viewModel.isImporting {
+                            ToolbarItem(placement: .primaryAction) {
+                                Button("Import PDF", systemImage: "plus", action: viewModel.showImportPicker)
+                                    .labelStyle(.iconOnly)
+                            }
+                        }
+                    }
             }
             .navigationTitle("Library")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        viewModel.showImportPicker()
-                    } label: {
-                        Label("Import PDF", systemImage: "plus")
-                    }
-                }
+            .navigationDestination(item: $selectedDocument) { document in
+                PDFReaderView(document: document)
             }
             .sheet(isPresented: $viewModel.showDocumentPicker) {
                 DocumentPicker(isPresented: $viewModel.showDocumentPicker) { urls in
@@ -64,7 +64,29 @@ struct DocumentLibraryView: View {
             }
         }
     }
-    
+
+    private func libraryContent(layout: LibraryLayout) -> some View {
+        ZStack(alignment: .topLeading) {
+            if viewModel.isImporting {
+                FoldStatusPanel(frame: layout.statusRegion) { importProgressView }
+            } else if viewModel.isLoading {
+                FoldStatusPanel(frame: layout.statusRegion) { ProgressView("Loading documents...") }
+            } else {
+                if viewModel.documents.isEmpty {
+                    FoldStatusPanel(frame: layout.statusRegion) {
+                        emptyStateView(showImportButton: layout.importRegion == nil)
+                    }
+                } else {
+                    documentGridView(columns: layout.columns)
+                        .inFoldRegion(layout.gridRegion)
+                }
+                if let importRegion = layout.importRegion {
+                    FoldStatusPanel(frame: importRegion) { importButton.padding() }
+                }
+            }
+        }
+    }
+
     private var importProgressView: some View {
         VStack(spacing: 20) {
             ProgressView(value: viewModel.importProgress) {
@@ -76,7 +98,7 @@ struct DocumentLibraryView: View {
                     .foregroundColor(.secondary)
             }
             .progressViewStyle(.linear)
-            .padding(.horizontal, 40)
+            .frame(maxWidth: 400)
             
             Text("\(Int(viewModel.importProgress * 100))%")
                 .font(.title2)
@@ -86,7 +108,7 @@ struct DocumentLibraryView: View {
         .padding()
     }
     
-    private var emptyStateView: some View {
+    private func emptyStateView(showImportButton: Bool) -> some View {
         VStack(spacing: 20) {
             Image(systemName: "doc.text")
                 .font(.system(size: 60))
@@ -100,22 +122,21 @@ struct DocumentLibraryView: View {
                 .font(.body)
                 .foregroundColor(.secondary)
             
-            Button {
-                viewModel.showImportPicker()
-            } label: {
-                Label("Import PDF", systemImage: "plus.circle.fill")
-                    .font(.headline)
-            }
-            .buttonStyle(.borderedProminent)
+            if showImportButton { importButton }
         }
+        .multilineTextAlignment(.center)
         .padding()
     }
-    
-    private var documentGridView: some View {
+
+    private var importButton: some View {
+        Button("Import PDF", systemImage: "plus.circle.fill", action: viewModel.showImportPicker)
+            .font(.headline)
+            .buttonStyle(.borderedProminent)
+    }
+
+    private func documentGridView(columns: [GridItem]) -> some View {
         ScrollView {
-            LazyVGrid(columns: [
-                GridItem(.adaptive(minimum: 150), spacing: 16)
-            ], spacing: 16) {
+            LazyVGrid(columns: columns, spacing: LibraryLayout.spacing) {
                 // Series cards
                 ForEach(viewModel.series) { series in
                     SeriesCardView(
@@ -125,12 +146,10 @@ struct DocumentLibraryView: View {
                             let volumeToOpen = viewModel.getLastReadVolume(for: series)
                             selectedDocument = volumeToOpen
                         },
-                        onLongPress: {
-                            // Show volume selector
+                        onShowVolumes: {
                             viewModel.showVolumeSelector(for: series)
                         }
                     )
-                    .buttonStyle(.plain)
                 }
                 
                 // Standalone documents
@@ -142,15 +161,57 @@ struct DocumentLibraryView: View {
                             await viewModel.deleteDocument(document)
                         }
                     })
+                    .clipped()
+                    .contentShape(Rectangle())
                 }
             }
-            .padding()
+            .padding(LibraryLayout.spacing)
         }
-        .navigationDestination(for: Document.self) { document in
-            PDFReaderView(document: document)
+    }
+}
+
+struct LibraryLayout {
+    static let spacing: CGFloat = 16
+    private static let minimumCardWidth: CGFloat = 150
+
+    let statusRegion: CGRect
+    let gridRegion: CGRect
+    let importRegion: CGRect?
+    let columns: [GridItem]
+
+    init(regions: MangaBookLayout, trailingOnLeft: Bool, largeText: Bool) {
+        let control = regions.interactionRegion(trailingOnLeft: trailingOnLeft)
+        let standardColumns = [GridItem(largeText ? .flexible() : .adaptive(minimum: Self.minimumCardWidth),
+                                        spacing: Self.spacing, alignment: .top)]
+        switch regions {
+        case let .book(left, right, folded) where folded && !largeText:
+            statusRegion = control
+            gridRegion = left.union(right)
+            importRegion = nil
+            let (leading, trailing) = trailingOnLeft ? (right, left) : (left, right)
+            let foldWidth = right.minX - left.maxX
+            columns = Self.panelColumns(width: leading.width, gapAfterPanel: foldWidth) +
+                Self.panelColumns(width: trailing.width, gapAfterPanel: 0)
+        case let .tabletop(page, desk):
+            statusRegion = page
+            gridRegion = page
+            importRegion = desk
+            columns = standardColumns
+        default:
+            statusRegion = control
+            gridRegion = control
+            importRegion = nil
+            columns = standardColumns
         }
-        .navigationDestination(item: $selectedDocument) { document in
-            PDFReaderView(document: document)
+    }
+
+    private static func panelColumns(width: CGFloat, gapAfterPanel: CGFloat) -> [GridItem] {
+        let available = width - 2 * spacing
+        let count = max(1, Int((available + spacing) / (minimumCardWidth + spacing)))
+        let columnWidth = (available - CGFloat(count - 1) * spacing) / CGFloat(count)
+        return (0..<count).map { index in
+            let gap = index == count - 1 ? gapAfterPanel + 2 * spacing : spacing
+            return GridItem(.fixed(columnWidth), spacing: gap, alignment: .top)
         }
     }
 }
@@ -165,53 +226,48 @@ struct DocumentCardView: View {
     @State private var didDrag = false
     
     var body: some View {
-        ZStack(alignment: .trailing) {
-            // Delete button background (shown when swiped)
-            if offset.width < -10 {
-                deleteBackground
+        Button {
+            guard !didDrag else { return }
+            if offset.width < 0 {
+                withAnimation(.spring()) { offset = .zero }
+            } else {
+                onOpen()
             }
-            
-            // Main card content
-            Button {
-                guard !didDrag else { return }
-                if offset.width < 0 {
-                    withAnimation(.spring()) { offset = .zero }
-                } else {
-                    onOpen()
+        } label: {
+            cardContent
+        }
+        .buttonStyle(LibraryCardButtonStyle(onPress: { didDrag = false }))
+        .offset(x: offset.width)
+        .accessibilityAction {
+            onOpen()
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20)
+                .onChanged { gesture in
+                    // A simultaneous drag leaves vertical library scrolling
+                    // available, while its release must not activate the card.
+                    didDrag = true
+                    if gesture.translation.width < 0 && abs(gesture.translation.width) > abs(gesture.translation.height) {
+                        offset = CGSize(width: max(gesture.translation.width, -80), height: 0)
+                    }
                 }
-            } label: {
-                cardContent
-            }
-                .buttonStyle(LibraryCardButtonStyle(onPress: { didDrag = false }))
-                .offset(x: offset.width)
-                .accessibilityAction {
-                    onOpen()
+                .onEnded { gesture in
+                    didDrag = true
+                    if gesture.translation.width < -60 && abs(gesture.translation.width) > abs(gesture.translation.height) {
+                        // Keep the delete action revealed until it is tapped
+                        withAnimation(.spring()) {
+                            offset = CGSize(width: -80, height: 0)
+                        }
+                    } else {
+                        // Reset to original position
+                        withAnimation(.spring()) {
+                            offset = .zero
+                        }
+                    }
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 20)
-                        .onChanged { gesture in
-                            // A simultaneous drag leaves vertical library scrolling
-                            // available, while its release must not activate the card.
-                            didDrag = true
-                            if gesture.translation.width < 0 && abs(gesture.translation.width) > abs(gesture.translation.height) {
-                                offset = CGSize(width: max(gesture.translation.width, -80), height: 0)
-                            }
-                        }
-                        .onEnded { gesture in
-                            didDrag = true
-                            if gesture.translation.width < -60 && abs(gesture.translation.width) > abs(gesture.translation.height) {
-                                // Keep the delete action revealed until it is tapped
-                                withAnimation(.spring()) {
-                                    offset = CGSize(width: -80, height: 0)
-                                }
-                            } else {
-                                // Reset to original position
-                                withAnimation(.spring()) {
-                                    offset = .zero
-                                }
-                            }
-                        }
-                )
+        )
+        .background(alignment: .trailing) {
+            if offset.width < -10 { deleteBackground }
         }
         .contextMenu {
             Button(role: .destructive) {
@@ -225,8 +281,7 @@ struct DocumentCardView: View {
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Thumbnail
-            if let thumbnailData = document.thumbnailData,
-               let uiImage = UIImage(data: thumbnailData) {
+            if let uiImage = DocumentThumbnail.image(from: document.thumbnailData) {
                 Image(uiImage: uiImage)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -280,13 +335,13 @@ struct DocumentCardView: View {
 
 
 
-private struct LibraryCardButtonStyle: ButtonStyle {
+struct LibraryCardButtonStyle: ButtonStyle {
     let onPress: () -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .onChange(of: configuration.isPressed) { _, pressed in
-                // A fresh press may open the card even after a preceding drag.
+                // Let the card clear the preceding gesture before the next tap.
                 if pressed { onPress() }
             }
     }

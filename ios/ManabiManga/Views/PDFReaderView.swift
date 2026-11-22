@@ -10,7 +10,9 @@ import PDFKit
 
 struct PDFReaderView: View {
     @StateObject private var viewModel: PDFReaderViewModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var posture = DuoPosture.unavailable
     
     init(document: Document) {
         _viewModel = StateObject(wrappedValue: PDFReaderViewModel(document: document))
@@ -19,58 +21,17 @@ struct PDFReaderView: View {
     var body: some View {
         ZStack {
             if viewModel.isLoading {
-                loadingView
+                FoldSafeStatus { loadingView }
             } else if let pdfDocument = viewModel.pdfDocument {
                 pdfReaderContent(pdfDocument: pdfDocument)
             } else {
-                errorView
-            }
-            
-            // Definition popover overlay
-            if viewModel.showDefinitionPopover, let result = viewModel.dictionaryResult {
-                DefinitionPopoverContainer(
-                    result: result,
-                    anchorBounds: viewModel.wordAnchorBounds,
-                    fontSize: viewModel.popoverFontSize,
-                    surface: viewModel.selectedWord?.surface,
-                    onDismiss: {
-                        viewModel.dismissPopover()
-                    }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                .animation(.easeInOut(duration: 0.2), value: viewModel.showDefinitionPopover)
-            }
-            
-            // Loading indicator for dictionary lookup
-            if viewModel.isLookingUp {
-                VStack {
-                    Spacer()
-                    HStack {
-                        ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle())
-                        Text("Looking up...")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(.regularMaterial)
-                    )
-                    .shadow(radius: 4)
-                    .padding(.bottom, 40)
-                }
-                .transition(.opacity)
-                .animation(.easeInOut(duration: 0.2), value: viewModel.isLookingUp)
+                FoldSafeStatus { errorView }
             }
         }
         .navigationTitle(viewModel.document.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                pageIndicator
-            }
-        }
+        .toolbar(viewModel.pdfDocument == nil ? .visible : .hidden, for: .navigationBar)
+        .statusBarHidden(viewModel.pdfDocument != nil)
         .alert("Error", isPresented: $viewModel.showError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -81,7 +42,12 @@ struct PDFReaderView: View {
         .task {
             await viewModel.loadPDF()
         }
+        .onDuoPostureChange { posture = $0 }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { viewModel.saveCurrentPosition() }
+        }
         .onDisappear {
+            viewModel.saveCurrentPosition()
             viewModel.dismissPopover()
         }
     }
@@ -128,45 +94,22 @@ struct PDFReaderView: View {
     }
     
     private func pdfReaderContent(pdfDocument: PDFDocument) -> some View {
-        PDFViewWrapper(
-            document: pdfDocument,
-            currentPage: $viewModel.currentPage,
-            zoomLevel: $viewModel.zoomLevel,
-            selectedWord: viewModel.selectedWord,
-            onWordTap: { point, page in
-                viewModel.handleWordTap(at: point, on: page)
-            },
-            onPageChange: {
-                viewModel.dismissPopover()
-            },
-            onBlankTap: {
-                viewModel.dismissPopover()
-            },
-            onSelectionBoundsChange: { bounds in
-                viewModel.wordAnchorBounds = bounds
+        // Keep floating controls inside the system safe area while the paper extends to the glass.
+        GeometryReader { safeGeometry in
+            GeometryReader { geometry in
+                let origin = geometry.frame(in: .global).origin
+                let safeFrame = safeGeometry.frame(in: .global).offsetBy(dx: -origin.x, dy: -origin.y)
+                let regions = geometry.readerDisplayRegions
+                let layout = MangaBookLayout(size: geometry.size, division: regions.division, posture: posture,
+                                             compactHeight: verticalSizeClass == .compact,
+                                             flatDivision: regions.flatDivision)
+                MangaReaderCanvas(model: viewModel, document: pdfDocument, layout: layout,
+                                  safeFrame: safeFrame, occlusions: geometry.readerPaperOcclusions(regions, safe: safeFrame))
             }
-        )
-        .ignoresSafeArea(edges: .bottom)
-    }
-    
-    private var pageIndicator: some View {
-        Group {
-            if let pdfDocument = viewModel.pdfDocument {
-                let totalPages = pdfDocument.pageCount
-                let displayPage = min(viewModel.currentPage + 1, totalPages)
-                
-                Text("\(displayPage) / \(totalPages)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule()
-                            .fill(Color(uiColor: .systemGray5))
-                    )
-            }
+            .ignoresSafeArea()
         }
     }
+
 }
 
 #Preview {

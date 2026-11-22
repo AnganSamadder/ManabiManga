@@ -29,6 +29,12 @@ class SeriesMigrationHelper {
     /// - Throws: Core Data errors if save fails
     @discardableResult
     static func migrateExistingDocuments(context: NSManagedObjectContext) async throws -> Int {
+        try await context.perform {
+            try migrate(context: context)
+        }
+    }
+
+    private static func migrate(context: NSManagedObjectContext) throws -> Int {
         logger.info("Starting series migration for existing documents")
         
         let fetchRequest: NSFetchRequest<Document> = Document.fetchRequest()

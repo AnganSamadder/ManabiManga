@@ -10,9 +10,36 @@ import SwiftUI
 struct SeriesCardView: View {
     let series: Series
     let onTap: () -> Void
-    let onLongPress: () -> Void
-    
+    let onShowVolumes: () -> Void
+    @State private var didLongPress = false
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                if !didLongPress { onTap() }
+            } label: {
+                cardContent
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(LibraryCardButtonStyle(onPress: { didLongPress = false }))
+            .simultaneousGesture(LongPressGesture().onEnded { _ in
+                didLongPress = true
+                onShowVolumes()
+            })
+            .accessibilityAction { onTap() }
+
+            Button(action: onShowVolumes) {
+                Label("Volumes", systemImage: "list.bullet")
+                    .font(.subheadline)
+                    .frame(minHeight: 32)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Volumes for \(series.name)")
+        }
+    }
+
+    private var cardContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Thumbnail
             thumbnailView
@@ -51,19 +78,11 @@ struct SeriesCardView: View {
                     .foregroundColor(.secondary)
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            onTap()
-        }
-        .onLongPressGesture {
-            onLongPress()
-        }
     }
     
     private var thumbnailView: some View {
         Group {
-            if let thumbnailData = series.thumbnail,
-               let uiImage = UIImage(data: thumbnailData) {
+            if let uiImage = DocumentThumbnail.image(from: series.thumbnail) {
                 Image(uiImage: uiImage)
                     .resizable()
                     .aspectRatio(contentMode: .fit)

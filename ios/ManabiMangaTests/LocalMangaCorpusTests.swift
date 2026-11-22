@@ -4,7 +4,7 @@ import PDFKit
 import UIKit
 @testable import ManabiManga
 
-/// Optional private corpus, staged by scripts/run_local_corpus.sh. No manga is bundled or committed.
+/// Optional private corpus and synthetic reader fixtures. No manga is bundled or committed.
 @MainActor
 struct LocalMangaCorpusTests {
     nonisolated static var directory: URL {
@@ -71,6 +71,49 @@ struct LocalMangaCorpusTests {
         try await service.updateReadingPosition(document.id, page: 0, zoom: 1)
         #expect(document.title == title)
         #expect(PDFDocument(data: data)?.pageCount == 2)
+    }
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.deletingLastPathComponent().appendingPathComponent(".seed-duo-ui").path), "Synthetic Duo fixture seeding is opt-in"))
+    func seedDuoSpreadFixture() async throws {
+        let title = "Duo spread QA"
+        let service = DocumentServiceImpl()
+        if let existing = try await service.fetchAllDocuments().first(where: { $0.title == title }) {
+            try await service.updateReadingPosition(existing.id, page: 0, zoom: 1)
+            return
+        }
+        let pages: [(word: String, border: UIColor)] = [
+            ("漫画", .yellow),
+            ("日本語", .cyan),
+            ("学校", .magenta),
+            ("翻訳家", .green),
+            ("水", .red)
+        ]
+        let format = UIGraphicsPDFRendererFormat()
+        format.documentInfo = [kCGPDFContextTitle as String: title]
+        let bounds = CGRect(x: 0, y: 0, width: 500, height: 700)
+        let data = UIGraphicsPDFRenderer(bounds: bounds, format: format).pdfData { context in
+            for page in pages {
+                context.beginPage()
+                page.border.setFill()
+                context.fill(bounds)
+                UIColor.white.setFill()
+                context.fill(bounds.insetBy(dx: 10, dy: 10))
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 36), .foregroundColor: UIColor.black
+                ]
+                (page.word as NSString).draw(at: CGPoint(x: 190, y: 180), withAttributes: attributes)
+            }
+        }
+        let pdf = try #require(PDFDocument(data: data))
+        #expect(pdf.pageCount == pages.count)
+        for (index, page) in pages.enumerated() {
+            #expect(pdf.page(at: index)?.string?.trimmingCharacters(in: .whitespacesAndNewlines) == page.word)
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(title + ".pdf")
+        try data.write(to: url, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let document = try await service.importDocument(from: url)
+        #expect(document.title == title)
     }
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.appendingPathComponent(".seed-reader-ui").path), "Synthetic bubble interaction fixture seeding is opt-in"))

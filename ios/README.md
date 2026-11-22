@@ -2,9 +2,13 @@
 
 An iOS reader for Japanese manga PDFs with embedded text and an offline Japanese-English dictionary.
 
+The reader fits the entire printed page to the screen. Any extra space follows the system appearance. Tap the artwork or a margin to show the floating controls, and tap again to hide them.
+
 Tap a word to highlight its original characters and see its reading and definitions. The reader groups compatible text columns in a speech bubble before selecting words. It handles horizontal and vertical text, compounds, common conjugations, repeated words, and separate furigana. A rounded light-gray highlight follows the selected word and its printed furigana with equal screen-space padding. Definitions remain scrollable, and tapping another word replaces the selection.
 
 Image-only PDFs can be read, but word lookup requires an embedded text layer. OCR is not part of the tap flow. Incorrect characters or overlapping boxes in an existing text layer can still limit lookup accuracy. Ambiguous dictionary matches appear under “Possible meanings,” with each entry’s headword and reading. An unresolved short kanji term in a personal address can be labeled “Likely a name”; this does not invent a reading or definition.
+
+On iPhone Duo with iOS 27.1 or later, hold the inner display like an open book to read a right-to-left spread. PDFs normally open with page 1 on the right and page 2 on the left. A labeled front cover gets its own opening. For an unmarked scan, tap the artwork, then open the book button at the upper right to switch between **Cover** and **Right-hand page**. The reader remembers the choice for that PDF. Swipe right to turn to the next spread, or use the arrows beside the page number. Open landscape shows facing pages, and upright or closed shows one large page. In tabletop posture, tap a word on the upper page to read its definition below the fold. Changing posture keeps the selected word, page, and zoomed panel in place.
 
 ## Build and test
 

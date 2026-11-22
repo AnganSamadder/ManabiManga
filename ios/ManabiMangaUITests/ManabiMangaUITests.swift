@@ -4,13 +4,11 @@ import UIKit
 final class ManabiMangaUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .portrait
     }
 
     @MainActor
     func testLibraryOpensAnImportedManga() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         let manga = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "yotsuba-v04-pages")).firstMatch
         for _ in 0..<6 {
             if manga.exists { break }
@@ -20,10 +18,14 @@ final class ManabiMangaUITests: XCTestCase {
             throw XCTSkip("Seed the optional private corpus library before running this UI scenario.")
         }
         manga.tap()
-        XCTAssertTrue(app.navigationBars["yotsuba-v04-pages"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["4 / 9"].exists)
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        let blankMargin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.1))
+        showReaderControls(in: app, at: blankMargin)
+        assertProgress("4 / 9", readerProgress(in: app))
+        blankMargin.tap()
+        assertReaderControlsHidden(in: app)
         XCTAssertGreaterThan(try readerBrightPixelFraction(app.screenshot()), 0.05,
-                             "The imported manga should render below the navigation bar")
+                             "The imported manga should render in the reader")
         let pageCenter = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         for _ in 0..<2 {
             pageCenter.doubleTap()
@@ -34,8 +36,7 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testSwipedLibraryCardDeletesOnlyItsDocument() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         let title = "Swipe deletion QA"
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         guard card.waitForExistence(timeout: 5) else {
@@ -49,12 +50,16 @@ final class ManabiMangaUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: XCUIGestureVelocity(rawValue: 200), thenHoldForDuration: 0.2)
         XCTAssertLessThan(card.frame.minY, initialY - 30, "Dragging vertically on a card must scroll the library")
         card.tap()
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "Normal card taps must still open the reader")
-        app.navigationBars.buttons["Library"].tap()
+        let paper = pdfPage(in: app, word: title)
+        showReaderControls(in: app, at: blankCoordinate(on: paper))
+        assertProgress("1 / 1", readerProgress(in: app))
+        app.buttons["reader.back"].tap()
         XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let topBeforeSwipe = card.frame.minY
         card.swipeLeft()
         let delete = app.buttons["Delete " + title]
         XCTAssertTrue(delete.waitForExistence(timeout: 5), "Swiping must reveal an actionable delete control")
+        XCTAssertEqual(card.frame.minY, topBeforeSwipe, accuracy: 2, "Revealing Delete should keep the cover at the same height")
         delete.tap()
         let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: card)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
@@ -70,21 +75,35 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testReaderWordSelectionHighlightNavigationAndZoom() async throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
         guard fixture.waitForExistence(timeout: 5) else {
             throw XCTSkip("Stage ValidationCorpus/.seed-reader-ui and run LocalMangaCorpusTests.seedReaderInteractionFixture first.")
         }
         fixture.tap()
-        XCTAssertTrue(app.navigationBars["Reader interaction QA"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        assertReaderControlsHidden(in: app)
         var page = try fittedPage(in: app)
-        if app.staticTexts["2 / 2"].exists {
-            drag(in: app, from: page.point(420, 70), to: page.point(100, 70))
-            XCTAssertTrue(app.staticTexts["1 / 2"].waitForExistence(timeout: 5))
+        assertPageFitsWindow(page.frame, window: app.windows.firstMatch.frame)
+        var blank = page.point(250, 55)
+        let progress = readerProgress(in: app)
+        showReaderControls(in: app, at: blank)
+        assertSamePageFrame(page.frame, try fittedPage(in: app).frame)
+        let previous = app.buttons["reader.previous"]
+        if previous.isEnabled {
+            previous.tap()
+            showReaderControls(in: app, at: blank)
+            assertProgress("1 / 2", progress)
             page = try fittedPage(in: app)
+            blank = page.point(250, 55)
         }
-        XCTAssertTrue(app.staticTexts["1 / 2"].exists)
+        assertProgress("1 / 2", progress)
+        XCTAssertFalse(previous.isEnabled)
+        XCTAssertTrue(app.buttons["reader.next"].isEnabled)
+        tap(in: app, at: blank)
+        assertReaderControlsHidden(in: app)
+        assertSamePageFrame(page.frame, try fittedPage(in: app).frame)
+        showReaderControls(in: app, at: blank)
 
         let japanese = CGRect(x: 40, y: 120, width: 84, height: 36)
         let translator = CGRect(x: 200, y: 120, width: 84, height: 36)
@@ -92,6 +111,7 @@ final class ManabiMangaUITests: XCTestCase {
         let firstTapStarted = Date()
         tap(in: app, at: page.point(japanese.midX, japanese.midY))
         assertDefinition(in: app, surface: "日本語", meaning: "Japanese (language)", timeout: 20)
+        assertReaderControlsHidden(in: app)
         assertReadingAbovePossibleMeanings("にほんご", in: app)
         print("READER_UI_FIRST_LOOKUP_ELAPSED_SECONDS", Date().timeIntervalSince(firstTapStarted))
         await assertHighlight(in: app, region: page.rect(japanese), present: true)
@@ -107,8 +127,9 @@ final class ManabiMangaUITests: XCTestCase {
         await assertHighlight(in: app, region: page.rect(japanese), present: false)
 
         // This point is blank page content above both the words and the card.
-        tap(in: app, at: page.point(250, 55))
+        tap(in: app, at: blank)
         assertDefinitionDismissed(in: app)
+        assertProgress("1 / 2", progress)
         await assertHighlight(in: app, region: page.rect(translator), present: false)
 
         tap(in: app, at: page.point(ambiguous.midX, ambiguous.midY))
@@ -122,8 +143,9 @@ final class ManabiMangaUITests: XCTestCase {
 
         // Manga advances with a rightward drag. The gesture starts above the card.
         drag(in: app, from: page.point(100, 70), to: page.point(420, 70))
-        XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout: 5))
         assertDefinitionDismissed(in: app)
+        showReaderControls(in: app, at: blank)
+        assertProgress("2 / 2", progress)
         page = try fittedPage(in: app)
         await assertHighlight(in: app, region: page.rect(CGRect(x: 20, y: 20, width: 460, height: 660)), present: false)
         let school = CGRect(x: 222, y: 340, width: 56, height: 36)
@@ -142,12 +164,12 @@ final class ManabiMangaUITests: XCTestCase {
         app.buttons["Close definition"].tap()
         assertDefinitionDismissed(in: app)
         await assertHighlight(in: app, region: zoomed.rect(school), present: false)
+        coordinate(in: app, at: zoomed.point(250, 350)).doubleTap()
     }
 
     @MainActor
     func testBubbleContextSeparatesParticleAndVerbAndHighlightsNameWithPrintedRuby() async throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bubble interaction QA")).firstMatch
         for _ in 0..<6 {
             if fixture.isHittable { break }
@@ -157,7 +179,7 @@ final class ManabiMangaUITests: XCTestCase {
             throw XCTSkip("Stage ValidationCorpus/.seed-reader-ui and run LocalMangaCorpusTests.seedBubbleInteractionFixture first.")
         }
         fixture.tap()
-        XCTAssertTrue(app.navigationBars["Bubble interaction QA"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
         let page = try fittedPage(in: app)
         let particle = CGRect(x: 185, y: 192, width: 24, height: 28)
         let verb = CGRect(x: 185, y: 220, width: 24, height: 56)
@@ -211,18 +233,21 @@ final class ManabiMangaUITests: XCTestCase {
 
     @MainActor
     func testReaderSelectionSurvivesRotationAndPinch() async throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
         guard fixture.waitForExistence(timeout: 5) else {
             throw XCTSkip("Seed the optional Reader interaction QA fixture before this scenario.")
         }
         fixture.tap()
-        XCTAssertTrue(app.navigationBars["Reader interaction QA"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
         var page = try fittedPage(in: app)
-        if app.staticTexts["1 / 2"].exists {
-            drag(in: app, from: page.point(100, 70), to: page.point(420, 70))
-            XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout: 5))
+        let blank = page.point(250, 55)
+        showReaderControls(in: app, at: blank)
+        let next = app.buttons["reader.next"]
+        if next.isEnabled {
+            next.tap()
+            showReaderControls(in: app, at: blank)
+            assertProgress("2 / 2", readerProgress(in: app))
             page = try fittedPage(in: app)
         }
         let school = CGRect(x: 222, y: 340, width: 56, height: 36)
@@ -238,8 +263,7 @@ final class ManabiMangaUITests: XCTestCase {
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 5), .completed)
             page = try fittedPage(in: app)
-            // A known upright PDF rectangle independently checks image orientation.
-            XCTAssertEqual(page.frame.width / page.frame.height, 500.0 / 700.0, accuracy: 0.04)
+            assertPageFitsWindow(page.frame, window: app.windows.firstMatch.frame)
             assertDefinition(in: app, surface: "学校", meaning: "school")
             await assertHighlight(in: app, region: page.rect(school), present: true)
             let close = app.buttons["Close definition"]
@@ -248,6 +272,19 @@ final class ManabiMangaUITests: XCTestCase {
             close.tap()
             assertDefinitionDismissed(in: app)
             await assertHighlight(in: app, region: page.rect(school), present: false)
+            if isLandscape {
+                let readerWindow = app.windows.firstMatch
+                let window = readerWindow.frame
+                // Tap the camera-side matte, above the camera and clear of the system back edge.
+                let point = CGPoint(x: window.minX + 28, y: window.minY + window.height * 0.18)
+                XCTAssertFalse(page.frame.contains(point), "Expected the tap to fall outside the printed page")
+                let matte = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: 28 / window.width, dy: 0.18))
+                showReaderControls(in: app, at: matte)
+                assertProgress("2 / 2", readerProgress(in: app))
+                assertSamePageFrame(page.frame, try fittedPage(in: app).frame)
+                matte.tap()
+                assertReaderControlsHidden(in: app)
+            }
             // A fresh tap must use the new coordinate transform, not the old one.
             tap(in: app, at: page.point(school.midX, school.midY))
             assertDefinition(in: app, surface: "学校", meaning: "school")
@@ -266,6 +303,300 @@ final class ManabiMangaUITests: XCTestCase {
         app.buttons["Close definition"].tap()
         assertDefinitionDismissed(in: app)
         await assertHighlight(in: app, region: pinched.rect(school), present: false)
+        coordinate(in: app, at: pinched.point(250, 350)).doubleTap()
+    }
+
+    @MainActor
+    func testDuoSpreadReadsRightToLeftAndLooksUpBothLeaves() throws {
+        let app = launchApp(inPortrait: false)
+        let title = "Duo spread QA"
+        let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        guard fixture.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Stage Documents/.seed-duo-ui and run LocalMangaCorpusTests.seedDuoSpreadFixture on an open landscape iPhone Duo.")
+        }
+        fixture.tap()
+        let next = app.buttons["reader.next"]
+        let previous = app.buttons["reader.previous"]
+        let progress = readerProgress(in: app)
+        let firstVisibleLeaf = app.textViews.firstMatch
+        XCTAssertTrue(firstVisibleLeaf.waitForExistence(timeout: 5))
+        assertReaderControlsHidden(in: app)
+        showReaderControls(in: app, at: blankCoordinate(on: firstVisibleLeaf))
+
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "The Duo book should provide a next spread control")
+        XCTAssertTrue(previous.exists)
+        let layoutMenu = app.buttons["reader.first-page"]
+        func chooseFirstPage(_ label: String) {
+            layoutMenu.tap()
+            let option = app.buttons[label]
+            XCTAssertTrue(option.waitForExistence(timeout: 4))
+            option.tap()
+        }
+        chooseFirstPage("Right-hand page")
+        for _ in 0..<2 where previous.isEnabled { previous.tap() }
+        assertProgress("1–2 / 5", progress)
+        // On Duo, the application frame can describe the outer display. Use the reader window for screen coordinates.
+        let readerWindow = app.windows.firstMatch
+        let window = readerWindow.frame
+        let pose = ProcessInfo.processInfo.environment["MANABI_DUO_POSE"]
+        let firstLeft = pdfPage(in: app, word: "日本語")
+        let firstRight = pdfPage(in: app, word: "漫画")
+        XCTAssertGreaterThan(firstRight.frame.midX, firstLeft.frame.midX)
+        let spreadFrame = firstRight.frame
+        let firstBlank = blankCoordinate(on: firstRight)
+        firstBlank.tap()
+        assertReaderControlsHidden(in: app)
+        assertSamePageFrame(spreadFrame, firstRight.frame)
+        showReaderControls(in: app, at: firstBlank)
+        if pose == "flat" {
+            XCTAssertLessThan(firstLeft.frame.maxX, firstRight.frame.minX)
+            let spineX = (firstLeft.frame.maxX + firstRight.frame.minX) / 2
+            let spine = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: (spineX - window.minX) / window.width, dy: 0.5))
+            spine.tap()
+            assertReaderControlsHidden(in: app)
+            showReaderControls(in: app, at: spine)
+            assertProgress("1–2 / 5", progress)
+            assertSamePageFrame(spreadFrame, firstRight.frame)
+        }
+        next.tap()
+        assertProgress("3–4 / 5", progress)
+        // Change the pairing while a printed page has handled an actual word tap.
+        // Both visible PDF pages move, and the menu must dismiss with the reader responsive.
+        tapWord("学校", on: pdfPage(in: app, word: "学校"))
+        assertBookDefinition(in: app, surface: "学校", meaning: "school", timeout: 20)
+        assertReaderControlsHidden(in: app)
+        app.buttons["Close definition"].tap()
+        showReaderControls(in: app, at: blankCoordinate(on: pdfPage(in: app, word: "学校")))
+        chooseFirstPage("Cover")
+        assertProgress("2–3 / 5", progress)
+        chooseFirstPage("Right-hand page")
+        assertProgress("3–4 / 5", progress)
+        previous.tap()
+        chooseFirstPage("Cover")
+        for _ in 0..<2 where previous.isEnabled {
+            previous.tap()
+        }
+        assertProgress("1 / 5", progress)
+        XCTAssertTrue(next.isEnabled)
+        XCTAssertFalse(previous.isEnabled)
+        let cover = pdfPage(in: app, word: "漫画").frame
+        XCTAssertEqual(cover.width / cover.height, 500.0 / 700.0, accuracy: 0.04)
+        switch pose {
+        case "book":
+            XCTAssertLessThan(cover.maxX, window.midX, "The folded cover must stay on one side of the hinge")
+        case "flat":
+            XCTAssertLessThan(cover.minX, window.midX)
+            XCTAssertGreaterThan(cover.maxX, window.midX, "The flat cover must be allowed to cross the display midpoint")
+            let gutter = window.maxX - cover.maxX
+            if gutter > 56 {
+                let matte = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: 1 - gutter / (2 * window.width), dy: 0.25))
+                matte.tap()
+                assertReaderControlsHidden(in: app)
+                showReaderControls(in: app, at: matte)
+                assertProgress("1 / 5", progress)
+                assertSamePageFrame(cover, pdfPage(in: app, word: "漫画").frame)
+            }
+        default: break
+        }
+
+        if pose == "book" {
+            // Swipe on the folded cover's empty right leaf. System back
+            // navigation must not intercept a rightward manga page turn.
+            let start = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.5))
+            let end = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        } else {
+            next.tap()
+        }
+        assertProgress("2–3 / 5", progress)
+        let left = pdfPage(in: app, word: "学校")
+        let right = pdfPage(in: app, word: "日本語")
+        XCTAssertLessThanOrEqual(left.frame.maxX, right.frame.minX, "Page 3 must be on the left of page 2")
+        if pose == "book" {
+            XCTAssertLessThan(left.frame.maxX, window.midX, "Page 3 must stay clear of the hinge")
+            XCTAssertGreaterThan(right.frame.minX, window.midX, "Page 2 must stay clear of the hinge")
+        }
+        for leaf in [left, right] {
+            XCTAssertEqual(leaf.frame.width / leaf.frame.height, 500.0 / 700.0, accuracy: 0.04)
+        }
+        let leftPageWidth = left.frame.width
+        tapWord("日本語", on: right)
+        assertBookDefinition(in: app, surface: "日本語", meaning: "Japanese (language)", timeout: 20)
+        assertReaderControlsHidden(in: app)
+
+        tapWord("学校", on: left)
+        assertBookDefinition(in: app, surface: "学校", meaning: "school")
+        XCTAssertEqual(app.buttons.matching(identifier: "Close definition").count, 1, "The new lookup must replace the first card")
+        assertReaderControlsHidden(in: app)
+
+        // The Duo simulator exposes two displays. A host driving the lit inner
+        // panel can rotate it during these activities and verify the handoff.
+        if ProcessInfo.processInfo.environment["MANABI_DUO_ROTATE_DURING_TEST"] == "1" {
+            XCTContext.runActivity(named: "Rotate inner display upright") { _ in
+                assertRenderedPageCount(1, in: app, timeout: 40)
+            }
+            assertBookDefinition(in: app, surface: "学校", meaning: "school")
+            let portraitPage = pdfPage(in: app, word: "学校")
+            if pose == "book" {
+                let hingeY = readerWindow.frame.midY
+                XCTAssertLessThanOrEqual(portraitPage.frame.maxY, hingeY, "The tabletop paper belongs above the hinge")
+                XCTAssertGreaterThan(app.buttons["Close definition"].frame.minY, hingeY, "The tabletop definition belongs below the hinge")
+                let paperBefore = portraitPage.frame
+                showReaderControls(in: app, at: blankCoordinate(on: portraitPage))
+                assertDefinitionDismissed(in: app)
+                assertProgress("3 / 5", progress)
+                XCTAssertGreaterThan(app.buttons["reader.back"].frame.minY, hingeY, "The tabletop back control belongs below the hinge")
+                XCTAssertGreaterThan(progress.frame.minY, hingeY, "The tabletop pager belongs below the hinge")
+                assertSamePageFrame(paperBefore, portraitPage.frame)
+                tapWord("学校", on: portraitPage)
+                assertBookDefinition(in: app, surface: "学校", meaning: "school")
+            } else {
+                XCTAssertGreaterThan(portraitPage.frame.width, leftPageWidth, "Upright should enlarge the selected leaf")
+            }
+            XCTContext.runActivity(named: "Rotate inner display back to landscape") { _ in
+                assertRenderedPageCount(2, in: app, timeout: 40)
+            }
+            assertBookDefinition(in: app, surface: "学校", meaning: "school")
+        }
+
+        // The right page is fitted and its top margin is clear of the
+        // definition anchored on the left. Exercise PDFKit's page-turn gesture.
+        let swipeStart = right.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.12))
+        let swipeEnd = right.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.12))
+        swipeStart.press(forDuration: 0.05, thenDragTo: swipeEnd)
+        assertDefinitionDismissed(in: app)
+        let finalLeft = pdfPage(in: app, word: "水")
+        let finalRight = pdfPage(in: app, word: "翻訳家")
+        XCTAssertLessThanOrEqual(finalLeft.frame.maxX, finalRight.frame.minX, "Page 5 must be on the left of page 4")
+        let finalBlank = blankCoordinate(on: finalRight)
+        showReaderControls(in: app, at: finalBlank)
+        assertProgress("4–5 / 5", progress)
+        XCTAssertFalse(next.isEnabled)
+        tapWord("翻訳家", on: finalRight)
+        assertBookDefinition(in: app, surface: "翻訳家", meaning: "translator")
+
+        showReaderControls(in: app, at: finalBlank)
+        app.buttons["reader.back"].tap()
+        XCTAssertTrue(fixture.waitForExistence(timeout: 5))
+        fixture.tap()
+        let reopenedRight = pdfPage(in: app, word: "翻訳家")
+        assertReaderControlsHidden(in: app)
+        showReaderControls(in: app, at: blankCoordinate(on: reopenedRight))
+        assertProgress("4–5 / 5", progress)
+        assertDefinitionDismissed(in: app)
+        previous.tap()
+        assertProgress("2–3 / 5", progress)
+        previous.tap()
+        assertProgress("1 / 5", progress)
+        XCTAssertFalse(previous.isEnabled)
+    }
+
+    @MainActor
+    private func launchApp(inPortrait: Bool = true) -> XCUIApplication {
+        if inPortrait { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments += ["-com.apple.CoreData.ConcurrencyDebug", "1"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func readerProgress(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "reader.progress").firstMatch
+    }
+
+    @MainActor
+    private func showReaderControls(in app: XCUIApplication, at point: CGPoint, file: StaticString = #filePath, line: UInt = #line) {
+        showReaderControls(in: app, at: coordinate(in: app, at: point), file: file, line: line)
+    }
+
+    @MainActor
+    private func showReaderControls(in app: XCUIApplication, at point: XCUICoordinate, file: StaticString = #filePath, line: UInt = #line) {
+        let back = app.buttons["reader.back"]
+        if !back.exists { point.tap() }
+        let shown = back.waitForExistence(timeout: 5)
+        if !shown { attachReaderFailure(app) }
+        XCTAssertTrue(shown, "A blank tap must reveal the reader controls", file: file, line: line)
+    }
+
+    @MainActor
+    private func assertReaderControlsHidden(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let back = app.buttons["reader.back"]
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: back)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed, "The reader back control must be hidden", file: file, line: line)
+        XCTAssertFalse(readerProgress(in: app).exists, file: file, line: line)
+        for control in ["reader.next", "reader.previous", "reader.first-page"] {
+            XCTAssertFalse(app.buttons[control].exists, "The control \(control) must be hidden", file: file, line: line)
+        }
+    }
+
+    private func assertSamePageFrame(_ expected: CGRect, _ actual: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(actual.minX, expected.minX, accuracy: 2, "Controls must not shift the paper horizontally", file: file, line: line)
+        XCTAssertEqual(actual.minY, expected.minY, accuracy: 2, "Controls must not shift the paper vertically", file: file, line: line)
+        XCTAssertEqual(actual.width, expected.width, accuracy: 2, "Controls must not resize the paper", file: file, line: line)
+        XCTAssertEqual(actual.height, expected.height, accuracy: 2, "Controls must not resize the paper", file: file, line: line)
+    }
+
+    private func assertPageFitsWindow(_ page: CGRect, window: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        // The rendered border should match the largest centered 500×700 paper the window can hold.
+        let scale = min(window.width / 500, window.height / 700)
+        XCTAssertEqual(page.width, 500 * scale, accuracy: 8, file: file, line: line)
+        XCTAssertEqual(page.height, 700 * scale, accuracy: 8, file: file, line: line)
+        XCTAssertEqual(page.midX, window.midX, accuracy: 8, file: file, line: line)
+        XCTAssertEqual(page.midY, window.midY, accuracy: 8, file: file, line: line)
+    }
+
+    @MainActor
+    private func blankCoordinate(on paper: XCUIElement) -> XCUICoordinate {
+        // These fixtures print their text toward the left or center of the paper.
+        paper.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.12))
+    }
+
+    @MainActor
+    private func assertRenderedPageCount(_ count: Int, in app: XCUIApplication, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.textViews.count == count
+        }, object: nil)
+        let outcome = XCTWaiter.wait(for: [expected], timeout: timeout)
+        if outcome != .completed { attachReaderFailure(app) }
+        XCTAssertEqual(outcome, .completed, "Expected \(count) visible PDF text views", file: file, line: line)
+    }
+
+    @MainActor
+    private func assertProgress(_ text: String, _ progress: XCUIElement, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND (label == %@ OR value == %@)", text, text), object: progress)
+        let outcome = XCTWaiter.wait(for: [expected], timeout: timeout)
+        if outcome != .completed { attachReaderFailure(XCUIApplication()) }
+        XCTAssertEqual(outcome, .completed, "Expected reader progress \(text)", file: file, line: line)
+    }
+
+    @MainActor
+    private func pdfPage(in app: XCUIApplication, word: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        // A fixed leaf exposes one page, while the upright PDF text view
+        // exposes the whole document and only renders the current page's glyphs.
+        let page = app.textViews.containing(.staticText, identifier: word).firstMatch
+        let exists = page.waitForExistence(timeout: 5)
+        if !exists { attachReaderFailure(app) }
+        XCTAssertTrue(exists, "Expected the rendered PDF page containing \(word)", file: file, line: line)
+        return page
+    }
+
+    @MainActor
+    private func tapWord(_ word: String, on page: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let glyphs = page.staticTexts[word].firstMatch
+        XCTAssertTrue(glyphs.exists, "Expected the PDF glyphs for \(word)", file: file, line: line)
+        glyphs.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+    }
+
+    @MainActor
+    private func assertBookDefinition(in app: XCUIApplication, surface: String, meaning: String, timeout: TimeInterval = 6, file: StaticString = #filePath, line: UInt = #line) {
+        // Both the PDF and the definition expose the surface. Restrict the
+        // assertion to the card on the selected leaf, including its gloss.
+        let header = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@", "definition.card", surface)).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: timeout), "Expected a definition for \(surface)", file: file, line: line)
+        XCTAssertTrue(app.buttons["Close definition"].exists, file: file, line: line)
+        let gloss = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", meaning)).firstMatch
+        XCTAssertTrue(gloss.waitForExistence(timeout: 5), "Expected a definition containing \(meaning)", file: file, line: line)
     }
 
     @MainActor
@@ -389,8 +720,7 @@ final class ManabiMangaUITests: XCTestCase {
         coordinate(in: app, at: start).press(forDuration: 0.05, thenDragTo: coordinate(in: app, at: end))
     }
 
-    /// Check the reader interior rather than the navigation bar, which remains
-    /// visible when a broken zoom leaves the PDF view entirely black.
+    /// Sample the reader interior where the imported paper should be visible.
     private func readerBrightPixelFraction(_ screenshot: XCUIScreenshot) throws -> Double {
         let image = try XCTUnwrap(UIImage(data: screenshot.pngRepresentation)?.cgImage)
         let side = 64
@@ -416,7 +746,6 @@ final class ManabiMangaUITests: XCTestCase {
         }
     }
 }
-
 
 private struct ReaderPageCoordinates {
     let frame: CGRect
