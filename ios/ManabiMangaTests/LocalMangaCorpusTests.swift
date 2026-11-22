@@ -73,6 +73,32 @@ struct LocalMangaCorpusTests {
         #expect(PDFDocument(data: data)?.pageCount == 2)
     }
 
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.appendingPathComponent(".seed-reader-ui").path), "Synthetic copy fixture seeding is opt-in"))
+    func seedWordCopyFixture() async throws {
+        let title = "Copy word QA"
+        let service = DocumentServiceImpl()
+        if try await service.fetchAllDocuments().contains(where: { $0.title == title }) { return }
+
+        let format = UIGraphicsPDFRendererFormat()
+        format.documentInfo = [kCGPDFContextTitle as String: title]
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 500, height: 700), format: format).pdfData { context in
+            context.beginPage()
+            UIColor.magenta.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 500, height: 700))
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 10, y: 10, width: 480, height: 680))
+            let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 32), .foregroundColor: UIColor.black]
+            for (index, word) in ["学校", "こんにちは", "食べた", "しませんでした"].enumerated() {
+                (word as NSString).draw(at: CGPoint(x: 100, y: 120 + index * 115), withAttributes: attributes)
+            }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(title + ".pdf")
+        try data.write(to: url, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let document = try await service.importDocument(from: url)
+        #expect(document.title == title)
+    }
+
     @Test(.enabled(if: FileManager.default.fileExists(atPath: directory.deletingLastPathComponent().appendingPathComponent(".seed-duo-ui").path), "Synthetic Duo fixture seeding is opt-in"))
     func seedDuoSpreadFixture() async throws {
         let title = "Duo spread QA"

@@ -229,7 +229,8 @@ struct MangaReaderCanvas: View {
     private func lookup(in anchor: CGRect) -> some View {
         if model.showDefinitionPopover, let result = model.dictionaryResult {
             DefinitionPopoverContainer(result: result, anchorBounds: anchor, fontSize: model.popoverFontSize,
-                                       surface: model.selectedWord?.surface, onDismiss: model.dismissPopover)
+                                       surface: model.selectedWord?.surface, copyOptions: model.wordCopyOptions,
+                                       onDismiss: model.dismissPopover)
                 .environment(\.layoutDirection, interfaceDirection)
         } else if model.isLookingUp {
             VStack {

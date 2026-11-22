@@ -596,21 +596,22 @@ final class TokenizerServiceImpl: TokenizerService {
                 let hasKanjiHeadword = nounText.count >= 2 && noun.result.word.unicodeScalars.contains { (0x3400...0x9FFF).contains($0.value) }
                 guard hasWrittenKanji || hasKanjiHeadword,
                       noun.result.glosses.contains(where: { $0.partOfSpeech.contains("noun") }) else { continue }
-                var result = noun.result
+                let result = noun.result
                 let markedGlosses = result.glosses.map { gloss -> Gloss in
                     var marked = gloss
                     marked.labels.append("honorific form")
                     return marked
                 }
-                result = DictionaryResult(word: result.word, reading: result.reading, glosses: markedGlosses,
-                                          source: result.source, alternatives: result.alternatives, status: result.status, entryID: result.entryID)
+                let honorific = DictionaryResult(word: result.word, reading: result.reading, glosses: markedGlosses,
+                    source: result.source, alternatives: result.alternatives, status: result.status, entryID: result.entryID,
+                    matchedForm: nounText)
                 let combined = NSRange(location: prefix.location, length: prefix.length + noun.range.length)
                 guard !hardBoundaries.contains(where: { $0 > combined.location && $0 < NSMaxRange(combined) }) else { continue }
                 // A registered complete form (お帰り) outranks a synthetic
                 // honorific + noun interpretation (お + 帰り).
                 guard !dictionaryCandidates.contains(where: { $0.range == combined && !$0.isInflected }) else { continue }
                 candidates.append(LexicalCandidate(range: combined,
-                                                   result: result, priority: noun.priority, isInflected: true, isExpression: noun.isExpression))
+                                                   result: honorific, priority: noun.priority, isInflected: true, isExpression: noun.isExpression))
             }
         }
 

@@ -190,6 +190,8 @@ struct PDFViewWrapper: UIViewRepresentable {
             displayMode = .singlePage
             displayDirection = .horizontal
             displaysRTL = true
+            // Route word taps through our lookup without PDFKit's text-selection handles.
+            isInMarkupMode = true
             backgroundColor = .black
             clipsToBounds = true
             registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReaderPDFView, _) in
@@ -198,6 +200,8 @@ struct PDFViewWrapper: UIViewRepresentable {
         }
 
         required init?(coder: NSCoder) { nil }
+
+        override func selectAll(_ sender: Any?) {}
 
         override var safeAreaInsets: UIEdgeInsets { edgeToEdge ? .zero : super.safeAreaInsets }
 

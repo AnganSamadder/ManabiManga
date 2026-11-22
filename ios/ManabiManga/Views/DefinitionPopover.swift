@@ -18,6 +18,7 @@ struct DefinitionPopoverContainer: View {
     let anchorBounds: CGRect
     let fontSize: PopoverFontSize
     var surface: String? = nil
+    var copyOptions: WordCopyOptions? = nil
     let onDismiss: () -> Void
 
     var body: some View {
@@ -53,15 +54,21 @@ struct DefinitionPopoverContainer: View {
                         }
                     }
                     Spacer(minLength: 8)
-                    Button(action: onDismiss) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                    HStack(spacing: 0) {
+                        if let copyOptions {
+                            WordCopyButton(options: copyOptions)
+                                .id(copyOptions.exact.written)
+                        }
+                        Button(action: onDismiss) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close definition")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close definition")
                 }
                 .layoutPriority(1)
                 ViewThatFits(in: .vertical) {
@@ -142,6 +149,92 @@ struct DefinitionPopoverContainer: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct WordCopyButton: View {
+    let options: WordCopyOptions
+    @State private var copyCount = 0
+    @State private var copiedText: String?
+    @State private var showingConfirmation = false
+
+    private var hasOptions: Bool { options.exact.hiragana != nil || options.dictionary != nil }
+
+    var body: some View {
+        Group {
+            if hasOptions {
+                Menu {
+                    copyMenu
+                } label: {
+                    icon
+                } primaryAction: {
+                    copy(options.exact.written)
+                }
+                .menuIndicator(.hidden)
+                .menuOrder(.fixed)
+                .accessibilityHint("Touch and hold for copy options.")
+            } else {
+                Button { copy(options.exact.written) } label: { icon }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Copy word")
+        .accessibilityValue(copiedText.map { Text("Copied \($0)") } ?? Text(""))
+        .sensoryFeedback(.success, trigger: copyCount)
+        .task(id: copyCount) {
+            guard copyCount > 0 else { return }
+            do { try await Task.sleep(for: .seconds(1)) }
+            catch { return }
+            showingConfirmation = false
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: showingConfirmation ? "checkmark" : "doc.on.doc")
+            .font(.system(size: 17, weight: .medium))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var copyMenu: some View {
+        if let dictionary = options.dictionary {
+            if let hiragana = options.exact.hiragana {
+                copyAction("Copy Reading", text: hiragana)
+                Menu("As Written") { scriptActions(for: options.exact) }
+            }
+            if dictionary.hiragana != nil {
+                Menu("Dictionary Form") { scriptActions(for: dictionary) }
+            } else {
+                copyAction("Copy Dictionary Form", text: dictionary.written)
+            }
+        } else {
+            scriptActions(for: options.exact)
+        }
+    }
+
+    private func scriptActions(for form: WordCopyOptions.Form) -> some View {
+        Group {
+            if let hiragana = form.hiragana {
+                copyAction("Copy Hiragana", text: hiragana)
+            }
+            copyAction("Copy Kanji", text: form.written)
+        }
+    }
+
+    private func copyAction(_ title: LocalizedStringKey, text: String) -> some View {
+        Button { copy(text) } label: {
+            Text(title)
+            Text(text)
+        }
+    }
+
+    private func copy(_ text: String) {
+        UIPasteboard.general.string = text
+        copiedText = text
+        showingConfirmation = true
+        copyCount += 1
+        AccessibilityNotification.Announcement("Copied").post()
     }
 }
 

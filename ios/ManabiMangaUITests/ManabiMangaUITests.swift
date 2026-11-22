@@ -74,6 +74,90 @@ final class ManabiMangaUITests: XCTestCase {
     }
 
     @MainActor
+    func testReaderCopiesWordsAndKeepsPDFTextUnselectable() throws {
+        let app = launchApp()
+        let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Copy word QA")).firstMatch
+        guard fixture.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Run LocalMangaCorpusTests.seedWordCopyFixture on the QA simulator first.")
+        }
+        fixture.tap()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        let page = try fittedPage(in: app)
+        // SwiftUI exposes a menu with a primary action as a pop-up button.
+        let copy = app.descendants(matching: .any)["Copy word"].firstMatch
+        let options = app.descendants(matching: .any)["Copy options"].firstMatch
+        let close = app.buttons["Close definition"]
+        let school = coordinate(in: app, at: page.point(114, 137))
+        school.tap()
+        assertDefinition(in: app, surface: "学校", meaning: "school", timeout: 15)
+        XCTAssertTrue(copy.waitForExistence(timeout: 10), "The definition should offer a copy button")
+        guard copy.exists else { return }
+        copy.tap()
+        assertCopied("学校", via: copy)
+        copy.press(forDuration: 0.7)
+        copyMenuItem("Copy Hiragana", in: app).tap()
+        assertCopied("がっこう", via: copy)
+        close.tap()
+
+        school.press(forDuration: 0.8, thenDragTo: coordinate(in: app, at: page.point(205, 365)))
+        assertDefinitionDismissed(in: app)
+        let pixels = try ReaderScreenshot(XCUIScreen.main.screenshot(), screenFrame: app.frame)
+        XCTAssertLessThan(pixels.selectionBlueFraction(in: page.frame), 0.001)
+        XCTAssertFalse(app.buttons["Select All"].exists)
+        showReaderControls(in: app, at: page.point(250, 55))
+        assertProgress("1 / 1", readerProgress(in: app))
+
+        tap(in: app, at: page.point(114, 252))
+        assertDefinition(in: app, surface: "こんにちは", meaning: "hello")
+        copy.tap()
+        assertCopied("こんにちは", via: copy)
+        copy.press(forDuration: 0.7)
+        XCTAssertFalse(copyMenuItem("Copy Hiragana", in: app).exists)
+        XCTAssertFalse(copyMenuItem("Dictionary Form", in: app).exists)
+        close.tap()
+
+        tap(in: app, at: page.point(114, 367))
+        assertDefinition(in: app, surface: "食べた", meaning: "to eat")
+        XCTAssertFalse(options.exists, "Copy options should be available on the copy icon itself")
+        copy.tap()
+        assertCopied("食べた", via: copy)
+        copy.press(forDuration: 0.7)
+        copyMenuItem("Copy Reading", in: app).tap()
+        assertCopied("たべた", via: copy)
+        copy.press(forDuration: 0.7)
+        copyMenuItem("Dictionary Form", in: app).tap()
+        copyMenuItem("Copy Kanji", in: app).tap()
+        assertCopied("食べる", via: copy)
+        copy.press(forDuration: 0.7)
+        copyMenuItem("Dictionary Form", in: app).tap()
+        copyMenuItem("Copy Hiragana", in: app).tap()
+        assertCopied("たべる", via: copy)
+        copy.press(forDuration: 0.7)
+        copyMenuItem("As Written", in: app).tap()
+        copyMenuItem("Copy Hiragana", in: app).tap()
+        assertCopied("たべた", via: copy)
+        close.tap()
+
+        tap(in: app, at: page.point(114, 482))
+        assertDefinition(in: app, surface: "しませんでした", meaning: "to do")
+        copy.press(forDuration: 0.7)
+        copyMenuItem("Copy Dictionary Form", in: app).tap()
+        assertCopied("する", via: copy)
+    }
+
+    @MainActor
+    private func copyMenuItem(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    @MainActor
+    private func assertCopied(_ text: String, via button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let confirmation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Copied " + text), object: button)
+        XCTAssertEqual(XCTWaiter.wait(for: [confirmation], timeout: 5), .completed,
+                       "Expected copy confirmation for \(text)", file: file, line: line)
+    }
+
+    @MainActor
     func testReaderWordSelectionHighlightNavigationAndZoom() async throws {
         let app = launchApp()
         let fixture = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reader interaction QA")).firstMatch
@@ -824,6 +908,12 @@ private struct ReaderScreenshot {
     func yellowFraction(in rect: CGRect) -> Double {
         fraction(in: rect) { red, green, blue in
             red > 170 && green > 150 && red - blue > 25 && green - blue > 20
+        }
+    }
+
+    func selectionBlueFraction(in rect: CGRect) -> Double {
+        fraction(in: rect) { red, green, blue in
+            blue > 140 && blue - red > 32 && green - red > 20
         }
     }
 
