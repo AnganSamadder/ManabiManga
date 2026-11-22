@@ -49,9 +49,11 @@ final class ManabiMangaUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "Normal card taps must still open the reader")
         app.navigationBars.buttons["Library"].tap()
         XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let topBeforeSwipe = card.frame.minY
         card.swipeLeft()
         let delete = app.buttons["Delete " + title]
         XCTAssertTrue(delete.waitForExistence(timeout: 5), "Swiping must reveal an actionable delete control")
+        XCTAssertEqual(card.frame.minY, topBeforeSwipe, accuracy: 2, "Revealing Delete should keep the cover at the same height")
         delete.tap()
         let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: card)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)

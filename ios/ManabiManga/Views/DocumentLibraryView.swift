@@ -226,53 +226,48 @@ struct DocumentCardView: View {
     @State private var didDrag = false
     
     var body: some View {
-        ZStack(alignment: .trailing) {
-            // Delete button background (shown when swiped)
-            if offset.width < -10 {
-                deleteBackground
+        Button {
+            guard !didDrag else { return }
+            if offset.width < 0 {
+                withAnimation(.spring()) { offset = .zero }
+            } else {
+                onOpen()
             }
-            
-            // Main card content
-            Button {
-                guard !didDrag else { return }
-                if offset.width < 0 {
-                    withAnimation(.spring()) { offset = .zero }
-                } else {
-                    onOpen()
+        } label: {
+            cardContent
+        }
+        .buttonStyle(LibraryCardButtonStyle(onPress: { didDrag = false }))
+        .offset(x: offset.width)
+        .accessibilityAction {
+            onOpen()
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20)
+                .onChanged { gesture in
+                    // A simultaneous drag leaves vertical library scrolling
+                    // available, while its release must not activate the card.
+                    didDrag = true
+                    if gesture.translation.width < 0 && abs(gesture.translation.width) > abs(gesture.translation.height) {
+                        offset = CGSize(width: max(gesture.translation.width, -80), height: 0)
+                    }
                 }
-            } label: {
-                cardContent
-            }
-                .buttonStyle(LibraryCardButtonStyle(onPress: { didDrag = false }))
-                .offset(x: offset.width)
-                .accessibilityAction {
-                    onOpen()
+                .onEnded { gesture in
+                    didDrag = true
+                    if gesture.translation.width < -60 && abs(gesture.translation.width) > abs(gesture.translation.height) {
+                        // Keep the delete action revealed until it is tapped
+                        withAnimation(.spring()) {
+                            offset = CGSize(width: -80, height: 0)
+                        }
+                    } else {
+                        // Reset to original position
+                        withAnimation(.spring()) {
+                            offset = .zero
+                        }
+                    }
                 }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 20)
-                        .onChanged { gesture in
-                            // A simultaneous drag leaves vertical library scrolling
-                            // available, while its release must not activate the card.
-                            didDrag = true
-                            if gesture.translation.width < 0 && abs(gesture.translation.width) > abs(gesture.translation.height) {
-                                offset = CGSize(width: max(gesture.translation.width, -80), height: 0)
-                            }
-                        }
-                        .onEnded { gesture in
-                            didDrag = true
-                            if gesture.translation.width < -60 && abs(gesture.translation.width) > abs(gesture.translation.height) {
-                                // Keep the delete action revealed until it is tapped
-                                withAnimation(.spring()) {
-                                    offset = CGSize(width: -80, height: 0)
-                                }
-                            } else {
-                                // Reset to original position
-                                withAnimation(.spring()) {
-                                    offset = .zero
-                                }
-                            }
-                        }
-                )
+        )
+        .background(alignment: .trailing) {
+            if offset.width < -10 { deleteBackground }
         }
         .contextMenu {
             Button(role: .destructive) {
