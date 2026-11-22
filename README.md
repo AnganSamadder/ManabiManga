@@ -194,9 +194,9 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 
 | Orientation | iPhone 18 Pro | Duo closed | Duo half-folded | Duo fully open |
 | --- | --- | --- | --- | --- |
-| Portrait | <a href="phone/import-progress-portrait.png"><img src="phone/import-progress-portrait.png" width="150" alt="Import in progress, iPhone 18 Pro, portrait"></a> | — | — | — |
-| Landscape left | <a href="phone/import-progress-landscape.png"><img src="phone/import-progress-landscape.png" width="150" alt="Import in progress, iPhone 18 Pro, landscape"></a> | — | — | — |
-| Landscape right | <a href="phone/import-progress-landscape-right.png"><img src="phone/import-progress-landscape-right.png" width="150" alt="Import in progress, iPhone 18 Pro, landscape-right"></a> | — | — | — |
+| Portrait | <a href="phone/import-progress-portrait.png"><img src="phone/import-progress-portrait.png" width="150" alt="Import in progress, iPhone 18 Pro, portrait"></a> | <a href="duo/import-progress-closed-portrait.png"><img src="duo/import-progress-closed-portrait.png" width="150" alt="Import in progress, Duo closed, portrait"></a> | <a href="duo/import-progress-half-portrait.png"><img src="duo/import-progress-half-portrait.png" width="150" alt="Import in progress, Duo half-folded, portrait"></a> | <a href="duo/import-progress-flat-portrait.png"><img src="duo/import-progress-flat-portrait.png" width="150" alt="Import in progress, Duo fully open, portrait"></a> |
+| Landscape left | <a href="phone/import-progress-landscape.png"><img src="phone/import-progress-landscape.png" width="150" alt="Import in progress, iPhone 18 Pro, landscape"></a> | <a href="duo/import-progress-closed-landscape.png"><img src="duo/import-progress-closed-landscape.png" width="150" alt="Import in progress, Duo closed, landscape"></a> | <a href="duo/import-progress-half-landscape.png"><img src="duo/import-progress-half-landscape.png" width="150" alt="Import in progress, Duo half-folded, landscape"></a> | <a href="duo/import-progress-flat-landscape.png"><img src="duo/import-progress-flat-landscape.png" width="150" alt="Import in progress, Duo fully open, landscape"></a> |
+| Landscape right | <a href="phone/import-progress-landscape-right.png"><img src="phone/import-progress-landscape-right.png" width="150" alt="Import in progress, iPhone 18 Pro, landscape-right"></a> | <a href="duo/import-progress-closed-landscape-right.png"><img src="duo/import-progress-closed-landscape-right.png" width="150" alt="Import in progress, Duo closed, landscape-right"></a> | <a href="duo/import-progress-half-landscape-right.png"><img src="duo/import-progress-half-landscape-right.png" width="150" alt="Import in progress, Duo half-folded, landscape-right"></a> | <a href="duo/import-progress-flat-landscape-right.png"><img src="duo/import-progress-flat-landscape-right.png" width="150" alt="Import in progress, Duo fully open, landscape-right"></a> |
 
 </details>
 
@@ -205,9 +205,9 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 
 The left page was zoomed. After looking up 学校 on the right, the reader panned the left page, then unfolded upright. Page 3 stayed zoomed on the same part of the illustration.
 
-| Zoom the left page | After reading the right page | Pan the left page | Unfold upright |
+| Look up a word on the right | Before panning the left page | Pan the left page | Unfold upright |
 | --- | --- | --- | --- |
-| <a href="duo-pan-qa/book-left-leaf-zoomed.png"><img src="duo-pan-qa/book-left-leaf-zoomed.png" width="170" alt="Zoom the left page"></a> | <a href="duo-pan-qa/book-left-before-pan.png"><img src="duo-pan-qa/book-left-before-pan.png" width="170" alt="After reading the right page"></a> | <a href="duo-pan-qa/book-left-after-pan.png"><img src="duo-pan-qa/book-left-after-pan.png" width="170" alt="Pan the left page"></a> | <a href="duo-pan-qa/upright-left-page-after-pan.png"><img src="duo-pan-qa/upright-left-page-after-pan.png" width="170" alt="Unfold upright"></a> |
+| <a href="duo-pan-qa/book-right-lookup-left-zoomed.png"><img src="duo-pan-qa/book-right-lookup-left-zoomed.png" width="170" alt="Look up a word on the right"></a> | <a href="duo-pan-qa/book-left-before-pan.png"><img src="duo-pan-qa/book-left-before-pan.png" width="170" alt="Before panning the left page"></a> | <a href="duo-pan-qa/book-left-after-pan.png"><img src="duo-pan-qa/book-left-after-pan.png" width="170" alt="Pan the left page"></a> | <a href="duo-pan-qa/upright-left-page-after-pan.png"><img src="duo-pan-qa/upright-left-page-after-pan.png" width="170" alt="Unfold upright"></a> |
 
 </details>
 
