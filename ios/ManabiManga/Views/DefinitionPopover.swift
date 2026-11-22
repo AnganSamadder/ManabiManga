@@ -161,38 +161,6 @@ private struct WordCopyButton: View {
     private var hasOptions: Bool { options.exact.hiragana != nil || options.dictionary != nil }
 
     var body: some View {
-        HStack(spacing: 0) {
-            primaryCopy
-            if hasOptions {
-                Menu {
-                    copyMenu
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .menuOrder(.fixed)
-                .accessibilityLabel("Copy options")
-            }
-        }
-        .background {
-            if hasOptions {
-                Capsule().fill(.primary.opacity(0.08)).frame(height: 34)
-            }
-        }
-        .sensoryFeedback(.success, trigger: copyCount)
-        .task(id: copyCount) {
-            guard copyCount > 0 else { return }
-            do { try await Task.sleep(for: .seconds(1)) }
-            catch { return }
-            showingConfirmation = false
-        }
-    }
-
-    private var primaryCopy: some View {
         Group {
             if hasOptions {
                 Menu {
@@ -204,6 +172,7 @@ private struct WordCopyButton: View {
                 }
                 .menuIndicator(.hidden)
                 .menuOrder(.fixed)
+                .accessibilityHint("Touch and hold for copy options.")
             } else {
                 Button { copy(options.exact.written) } label: { icon }
             }
@@ -211,6 +180,13 @@ private struct WordCopyButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Copy word")
         .accessibilityValue(copiedText.map { Text("Copied \($0)") } ?? Text(""))
+        .sensoryFeedback(.success, trigger: copyCount)
+        .task(id: copyCount) {
+            guard copyCount > 0 else { return }
+            do { try await Task.sleep(for: .seconds(1)) }
+            catch { return }
+            showingConfirmation = false
+        }
     }
 
     private var icon: some View {
