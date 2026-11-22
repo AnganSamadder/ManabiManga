@@ -276,8 +276,9 @@ final class ManabiMangaUITests: XCTestCase {
                 let readerWindow = app.windows.firstMatch
                 let window = readerWindow.frame
                 // Tap the camera-side matte, above the camera and clear of the system back edge.
+                let point = CGPoint(x: window.minX + 28, y: window.minY + window.height * 0.18)
+                XCTAssertFalse(page.frame.contains(point), "Expected the tap to fall outside the printed page")
                 let matte = readerWindow.coordinate(withNormalizedOffset: CGVector(dx: 28 / window.width, dy: 0.18))
-                XCTAssertFalse(page.frame.contains(matte.screenPoint))
                 showReaderControls(in: app, at: matte)
                 assertProgress("2 / 2", readerProgress(in: app))
                 assertSamePageFrame(page.frame, try fittedPage(in: app).frame)
