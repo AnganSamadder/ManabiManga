@@ -293,6 +293,15 @@ final class ManabiMangaUITests: XCTestCase {
         XCTAssertGreaterThan(pdfPage(in: app, word: "漫画").frame.midX, pdfPage(in: app, word: "日本語").frame.midX)
         next.tap()
         assertProgress("3–4 / 5", progress)
+        // Change the pairing while a printed page has handled an actual word tap.
+        // Both visible PDF pages move, and the menu must dismiss with the reader responsive.
+        tapWord("学校", on: pdfPage(in: app, word: "学校"))
+        assertBookDefinition(in: app, surface: "学校", meaning: "school", timeout: 20)
+        app.buttons["Close definition"].tap()
+        chooseFirstPage("Cover")
+        assertProgress("2–3 / 5", progress)
+        chooseFirstPage("Right-hand page")
+        assertProgress("3–4 / 5", progress)
         previous.tap()
         chooseFirstPage("Cover")
         for _ in 0..<2 where previous.isEnabled {

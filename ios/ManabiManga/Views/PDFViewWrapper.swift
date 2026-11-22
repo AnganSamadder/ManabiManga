@@ -528,7 +528,6 @@ struct PDFViewWrapper: UIViewRepresentable {
             stopTrackingSelection()
             NotificationCenter.default.removeObserver(self)
             pdfView.delegate = nil
-            pdfView.document = nil
             fixedSourcePage = nil
         }
 

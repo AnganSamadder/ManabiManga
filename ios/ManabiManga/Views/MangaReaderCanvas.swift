@@ -114,6 +114,9 @@ struct MangaReaderCanvas: View {
             }
         }
         return pageView(index: index)
+            // A new printed page gets its own native view. Replacing the document
+            // of a focused PDFView during a SwiftUI update reenters the responder graph.
+            .id(index)
             .overlay {
                 if model.currentPage == index { lookup(in: model.wordAnchorBounds) }
             }
