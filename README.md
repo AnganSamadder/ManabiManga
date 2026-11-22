@@ -2,6 +2,8 @@
 
 These native iOS 27.2 simulator captures use an original illustrated manga made for this review. Portrait on a half-folded Duo is tabletop, with the page above the hinge and definitions and controls below. Landscape on a half-folded Duo is book mode, with a page on either side of the hinge.
 
+The iPhone is in dark appearance and the Duo is in light appearance. The gallery includes genuine import and dictionary progress frames. The library and PDF opened during navigation in the sampled recordings, so their brief startup spinners have no separate capture. Select a screen below to see full-resolution images.
+
 <details>
 <summary>Empty library</summary>
 
@@ -73,9 +75,9 @@ These native iOS 27.2 simulator captures use an original illustrated manga made 
 
 | Orientation | iPhone 18 Pro | Duo closed | Duo half-folded | Duo fully open |
 | --- | --- | --- | --- | --- |
-| Portrait | <a href="phone/lookup-progress-portrait.png"><img src="phone/lookup-progress-portrait.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, portrait"></a> | — | — | — |
-| Landscape left | <a href="phone/lookup-progress-landscape.png"><img src="phone/lookup-progress-landscape.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, landscape"></a> | — | — | — |
-| Landscape right | <a href="phone/lookup-progress-landscape-right.png"><img src="phone/lookup-progress-landscape-right.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, landscape-right"></a> | — | <a href="duo/lookup-progress-half-landscape-right.png"><img src="duo/lookup-progress-half-landscape-right.png" width="150" alt="While a word is being looked up, Duo half-folded, landscape-right"></a> | — |
+| Portrait | <a href="phone/lookup-progress-portrait.png"><img src="phone/lookup-progress-portrait.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, portrait"></a> | <a href="duo/lookup-progress-closed-portrait.png"><img src="duo/lookup-progress-closed-portrait.png" width="150" alt="While a word is being looked up, Duo closed, portrait"></a> | <a href="duo/lookup-progress-half-portrait.png"><img src="duo/lookup-progress-half-portrait.png" width="150" alt="While a word is being looked up, Duo half-folded, portrait"></a> | <a href="duo/lookup-progress-flat-portrait.png"><img src="duo/lookup-progress-flat-portrait.png" width="150" alt="While a word is being looked up, Duo fully open, portrait"></a> |
+| Landscape left | <a href="phone/lookup-progress-landscape.png"><img src="phone/lookup-progress-landscape.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, landscape"></a> | <a href="duo/lookup-progress-closed-landscape.png"><img src="duo/lookup-progress-closed-landscape.png" width="150" alt="While a word is being looked up, Duo closed, landscape"></a> | <a href="duo/lookup-progress-half-landscape.png"><img src="duo/lookup-progress-half-landscape.png" width="150" alt="While a word is being looked up, Duo half-folded, landscape"></a> | <a href="duo/lookup-progress-flat-landscape.png"><img src="duo/lookup-progress-flat-landscape.png" width="150" alt="While a word is being looked up, Duo fully open, landscape"></a> |
+| Landscape right | <a href="phone/lookup-progress-landscape-right.png"><img src="phone/lookup-progress-landscape-right.png" width="150" alt="While a word is being looked up, iPhone 18 Pro, landscape-right"></a> | <a href="duo/lookup-progress-closed-landscape-right.png"><img src="duo/lookup-progress-closed-landscape-right.png" width="150" alt="While a word is being looked up, Duo closed, landscape-right"></a> | <a href="duo/lookup-progress-half-landscape-right.png"><img src="duo/lookup-progress-half-landscape-right.png" width="150" alt="While a word is being looked up, Duo half-folded, landscape-right"></a> | <a href="duo/lookup-progress-flat-landscape-right.png"><img src="duo/lookup-progress-flat-landscape-right.png" width="150" alt="While a word is being looked up, Duo fully open, landscape-right"></a> |
 
 </details>
 
