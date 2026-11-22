@@ -111,11 +111,15 @@ enum MangaPaperLayout {
             return CGRect(x: x, y: area.midY - size.height / 2, width: size.width, height: size.height)
         }
 
-        var areas = [frame]
-        for obstruction in occlusions {
-            areas = areas.flatMap { area in
-                if printedPage(in: area).intersection(obstruction).isEmpty { return [area] }
-                return area.unobstructedAreas(beside: obstruction)
+        var pending = [frame]
+        var areas: [CGRect] = []
+        while let area = pending.popLast() {
+            let print = printedPage(in: area)
+            if let obstruction = occlusions.first(where: { !print.intersection($0).isEmpty }) {
+                // Moving away from one cutout can move the sheet into another.
+                pending.append(contentsOf: area.unobstructedAreas(beside: obstruction))
+            } else {
+                areas.append(area)
             }
         }
         let ideal = printedPage(in: frame)

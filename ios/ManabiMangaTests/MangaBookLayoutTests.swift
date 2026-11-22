@@ -111,6 +111,17 @@ struct MangaBookLayoutTests {
         }
     }
 
+    @Test func movingThePageClearOfOneObstructionKeepsItClearOfTheOther() {
+        let frame = CGRect(x: 0, y: 0, width: 100, height: 50)
+        let left = CGRect(x: 0, y: 0, width: 9, height: 50)
+        let right = CGRect(x: 85, y: 0, width: 15, height: 50)
+        for obstacles in [[left, right], [right, left]] {
+            let viewport = MangaPaperLayout.viewport(in: frame, page: CGSize(width: 80, height: 50),
+                                                    occlusions: obstacles)
+            #expect(viewport == CGRect(x: 9, y: 0, width: 76, height: 50))
+        }
+    }
+
     @Test func obstructionOverPrintKeepsTheLargestUncroppedSheet() {
         let frame = CGRect(x: 0, y: 0, width: 500, height: 700)
         let camera = CGRect(x: 205, y: 0, width: 90, height: 40)
