@@ -91,8 +91,7 @@ struct VolumeRowView: View {
     
     private var thumbnailView: some View {
         Group {
-            if let thumbnailData = volume.thumbnailData,
-               let uiImage = UIImage(data: thumbnailData) {
+            if let uiImage = DocumentThumbnail.image(from: volume.thumbnailData) {
                 Image(uiImage: uiImage)
                     .resizable()
                     .aspectRatio(contentMode: .fill)

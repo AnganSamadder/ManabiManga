@@ -50,6 +50,14 @@ enum MangaBookLayout: Equatable {
     case book(left: CGRect, right: CGRect, folded: Bool)
     case tabletop(page: CGRect, desk: CGRect)
 
+    func interactionRegion(trailingOnLeft: Bool) -> CGRect {
+        switch self {
+        case .single(let frame): frame
+        case let .book(left, right, _): trailingOnLeft ? left : right
+        case .tabletop(_, let desk): desk
+        }
+    }
+
     init(size: CGSize, division: CGRect?, posture: DuoPosture, compactHeight: Bool,
          flatDivision: CGRect? = nil, occlusions: [CGRect] = []) {
         let canvas = occlusions.reduce(CGRect(origin: .zero, size: size)) { area, obstruction in

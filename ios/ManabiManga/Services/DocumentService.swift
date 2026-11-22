@@ -106,7 +106,7 @@ class DocumentServiceImpl: DocumentService {
         }
         
         // Generate thumbnail
-        let thumbnailData = try generateThumbnail(from: pdfDocument)
+        let thumbnailData = try DocumentThumbnail.make(from: pdfDocument)
         
         // Extract title from PDF metadata or use filename
         let title = extractTitle(from: pdfDocument, fallbackURL: url)
@@ -214,37 +214,6 @@ class DocumentServiceImpl: DocumentService {
     
     // MARK: - Helper Methods
     
-    private func generateThumbnail(from pdfDocument: PDFDocument) throws -> Data {
-        guard let firstPage = pdfDocument.page(at: 0) else {
-            throw DocumentServiceError.thumbnailGenerationFailed
-        }
-        
-        let pageRect = firstPage.bounds(for: .mediaBox)
-        let thumbnailSize = CGSize(width: 200, height: 200)
-        
-        // Calculate scale to fit
-        let scale = min(thumbnailSize.width / pageRect.width, thumbnailSize.height / pageRect.height)
-        let scaledSize = CGSize(width: pageRect.width * scale, height: pageRect.height * scale)
-        
-        // Render thumbnail
-        let renderer = UIGraphicsImageRenderer(size: scaledSize)
-        let image = renderer.image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: scaledSize))
-            
-            context.cgContext.saveGState()
-            context.cgContext.scaleBy(x: scale, y: scale)
-            firstPage.draw(with: .mediaBox, to: context.cgContext)
-            context.cgContext.restoreGState()
-        }
-        
-        guard let imageData = image.jpegData(compressionQuality: 0.8) else {
-            throw DocumentServiceError.thumbnailGenerationFailed
-        }
-        
-        return imageData
-    }
-    
     private func extractTitle(from pdfDocument: PDFDocument, fallbackURL: URL) -> String {
         // Try to get title from PDF metadata
         if let title = pdfDocument.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String,
@@ -254,5 +223,26 @@ class DocumentServiceImpl: DocumentService {
         
         // Fall back to filename without extension
         return fallbackURL.deletingPathExtension().lastPathComponent
+    }
+}
+
+enum DocumentThumbnail {
+    static func make(from document: PDFDocument) throws -> Data {
+        guard let page = document.page(at: 0) else { throw DocumentServiceError.thumbnailGenerationFailed }
+        let bounds = page.bounds(for: .cropBox).standardized
+        guard bounds.width > 0, bounds.height > 0 else { throw DocumentServiceError.thumbnailGenerationFailed }
+        let size = CGSize(width: 200, height: 200)
+        guard let data = page.thumbnail(of: size, for: .cropBox).pngData() else {
+            throw DocumentServiceError.thumbnailGenerationFailed
+        }
+        return data
+    }
+
+    static func image(from data: Data?) -> UIImage? {
+        guard let data, let image = UIImage(data: data) else { return nil }
+        // Older versions wrote JPEG covers in PDF's bottom-up coordinate space.
+        // Correct their display without rewriting the library or reopening its PDFs.
+        guard data.starts(with: [0xff, 0xd8]), let pixels = image.cgImage else { return image }
+        return UIImage(cgImage: pixels, scale: image.scale, orientation: .downMirrored)
     }
 }

@@ -21,11 +21,11 @@ struct PDFReaderView: View {
     var body: some View {
         ZStack {
             if viewModel.isLoading {
-                loadingView
+                FoldSafeStatus { loadingView }
             } else if let pdfDocument = viewModel.pdfDocument {
                 pdfReaderContent(pdfDocument: pdfDocument)
             } else {
-                errorView
+                FoldSafeStatus { errorView }
             }
         }
         .navigationTitle(viewModel.document.title)
