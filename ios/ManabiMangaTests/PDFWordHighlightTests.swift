@@ -191,6 +191,102 @@ struct PDFWordHighlightTests {
     }
 
     @Test(arguments: [false, true])
+    func panningTheZoomedLeftLeafAfterReadingTheRightLeafRestoresItUpright(deliberateZoom: Bool) async throws {
+        let fixture = try HighlightFixture()
+        let leftPage = try #require(fixture.page.copy() as? PDFPage)
+        fixture.document.insert(leftPage, at: 1)
+        let memory = ReaderViewportMemory()
+        memory.setDocument(fixture.document)
+        var currentPage = 0
+        var definitionPage: PDFPage?
+        let native = PDFViewWrapper(document: fixture.document,
+                                    currentPage: Binding(get: { currentPage }, set: { currentPage = $0 }),
+                                    zoomLevel: .constant(1), viewportMemory: memory)
+        let host = UIViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 640, height: 520))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        func open(_ wrapper: PDFViewWrapper, frame: CGRect) -> (PDFViewWrapper.ReaderPDFView, PDFViewWrapper.Coordinator) {
+            let view = PDFViewWrapper.ReaderPDFView(frame: frame)
+            host.view.addSubview(view)
+            let coordinator = wrapper.makeCoordinator()
+            coordinator.updateView(view, with: wrapper)
+            view.layoutIfNeeded()
+            return (view, coordinator)
+        }
+
+        func settleLayout() async {
+            host.view.layoutIfNeeded()
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
+
+        var leftLeaf = native
+        leftLeaf.fixedPageIndex = 1
+        leftLeaf.onLeafFocus = { currentPage = 1 }
+        let (left, leftCoordinator) = open(leftLeaf, frame: CGRect(x: 0, y: 0, width: 320, height: 450))
+        defer { PDFViewWrapper.dismantleUIView(left, coordinator: leftCoordinator) }
+        var rightLeaf = native
+        rightLeaf.fixedPageIndex = 0
+        rightLeaf.onWordTap = { _, page in
+            currentPage = 0
+            definitionPage = page
+        }
+        let (right, rightCoordinator) = open(rightLeaf, frame: CGRect(x: 320, y: 0, width: 320, height: 450))
+        defer { PDFViewWrapper.dismantleUIView(right, coordinator: rightCoordinator) }
+        await settleLayout()
+
+        left.beginViewportPan()
+        #expect(currentPage == 0, "Dragging a fitted leaf must leave spread navigation in control")
+        let leftDisplayPage = try #require(left.currentPage)
+        currentPage = 1
+        left.restoreViewport(.init(zoom: 2, center: CGPoint(x: 200, y: 300)), on: leftDisplayPage)
+        left.layoutIfNeeded()
+        let leftZoom = left.scaleFactor / left.scaleFactorForSizeToFit
+        try #require(abs(leftZoom - 2) < 0.05, "The left leaf reached \(leftZoom)× zoom")
+        if deliberateZoom { left.noteZoom(active: true) }
+
+        let rightDisplayPage = try #require(right.currentPage)
+        let wordBounds = fixture.selection.bounds(for: fixture.page)
+        let tap = right.convert(CGPoint(x: wordBounds.midX, y: wordBounds.midY), from: rightDisplayPage)
+        rightCoordinator.handleTap(at: tap, in: right)
+        try #require(currentPage == 0 && definitionPage === fixture.page)
+        definitionPage = nil
+
+        let middle = CGPoint(x: left.bounds.midX, y: left.bounds.midY)
+        var ancestor = left.documentView ?? left.hitTest(middle, with: nil)
+        while let view = ancestor, view !== left {
+            if let scroll = view as? UIScrollView, scroll.maximumZoomScale > scroll.minimumZoomScale { break }
+            ancestor = view.superview
+        }
+        let scroll = try #require(ancestor as? UIScrollView)
+        let inset = scroll.adjustedContentInset
+        let verticalRange = scroll.contentSize.height - scroll.bounds.height + inset.bottom + inset.top
+        let offsetFromTop = scroll.contentOffset.y + inset.top
+        let verticalFraction: CGFloat = offsetFromTop < verticalRange / 2 ? 0.65 : 0.35
+        let offset = CGPoint(x: -inset.left + (scroll.contentSize.width - scroll.bounds.width + inset.right + inset.left) / 2,
+                             y: -inset.top + verticalRange * verticalFraction)
+        let beforePan = left.convert(middle, to: leftDisplayPage)
+        left.beginViewportPan()
+        scroll.setContentOffset(offset, animated: false)
+        let afterPan = left.convert(middle, to: leftDisplayPage)
+        try #require(abs(afterPan.y - beforePan.y) > 20)
+        #expect(currentPage == 1)
+
+        let (upright, uprightCoordinator) = open(native, frame: CGRect(x: 0, y: 0, width: 310, height: 500))
+        defer { PDFViewWrapper.dismantleUIView(upright, coordinator: uprightCoordinator) }
+        await settleLayout()
+        #expect(upright.currentPage === leftPage)
+        #expect(abs(upright.scaleFactor / upright.scaleFactorForSizeToFit - 2) < 0.05)
+        let uprightCenter = upright.convert(CGPoint(x: upright.bounds.midX, y: upright.bounds.midY), to: leftPage)
+        #expect(abs(uprightCenter.x - afterPan.x) < 2)
+        #expect(abs(uprightCenter.y - afterPan.y) < 2)
+    }
+
+    @Test(arguments: [false, true])
     func pendingNativeNavigationExpiresOnModeSwitchOrDetach(detach: Bool) async throws {
         let fixture = try HighlightFixture(precedingBlankPage: true)
         var pageWrites = 0

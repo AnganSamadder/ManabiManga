@@ -76,6 +76,8 @@ final class ReaderViewportMemory {
 }
 
 struct PDFViewWrapper: UIViewRepresentable {
+    private static let leafSwipeZoomLimit: CGFloat = 1.05
+
     let document: PDFDocument
     @Binding var currentPage: Int
     @Binding var zoomLevel: CGFloat
@@ -193,6 +195,7 @@ struct PDFViewWrapper: UIViewRepresentable {
         required init?(coder: NSCoder) { nil }
 
         func setDisplayDocument(_ document: PDFDocument?, fixedPage: Bool) {
+            stopObservingViewportPan()
             if isUsingPageViewController == fixedPage {
                 usePageViewController(!fixedPage, withViewOptions: nil)
             }
@@ -234,8 +237,7 @@ struct PDFViewWrapper: UIViewRepresentable {
             requestedViewport = nil
             pendingCenter = nil
             viewportPanStart = nil
-            viewportPan?.removeTarget(self, action: #selector(handleViewportPan(_:)))
-            viewportPan = nil
+            if !showsFixedPage { stopObservingViewportPan() }
         }
 
         func finishPinch() {
@@ -285,6 +287,9 @@ struct PDFViewWrapper: UIViewRepresentable {
                 applyScaleLimits(to: self, fit: fit)
                 scaleFactor = fit
             }
+            if showsFixedPage, let scroll = zoomableScrollView() {
+                observeViewportPan(scroll.panGestureRecognizer)
+            }
             viewportCoordinator?.updateTrackedViewport(in: self)
         }
 
@@ -323,31 +328,45 @@ struct PDFViewWrapper: UIViewRepresentable {
 
         private func centerViewport(at pagePoint: CGPoint, on page: PDFPage) {
             let center = CGPoint(x: bounds.midX, y: bounds.midY)
-            // PDFKit's pager leaves documentView unset. Hit-test the visible page
-            // and use its zoomable scroll view instead of the outer page-turn scroll view.
-            var ancestor = documentView ?? hitTest(center, with: nil)
-            while let view = ancestor, view !== self {
-                if let scroll = view as? UIScrollView, scroll.maximumZoomScale > scroll.minimumZoomScale {
-                    observeViewportPan(scroll.panGestureRecognizer)
-                    let target = convert(convert(pagePoint, from: page), to: scroll)
-                    let middle = convert(center, to: scroll)
-                    let offset = CGPoint(x: scroll.contentOffset.x + target.x - middle.x,
-                                         y: scroll.contentOffset.y + target.y - middle.y)
-                    scroll.setContentOffset(clampedOffset(offset, in: scroll), animated: false)
-                    return
-                }
-                ancestor = view.superview
+            if let scroll = zoomableScrollView() {
+                observeViewportPan(scroll.panGestureRecognizer)
+                let target = convert(convert(pagePoint, from: page), to: scroll)
+                let middle = convert(center, to: scroll)
+                let offset = CGPoint(x: scroll.contentOffset.x + target.x - middle.x,
+                                     y: scroll.contentOffset.y + target.y - middle.y)
+                scroll.setContentOffset(clampedOffset(offset, in: scroll), animated: false)
+                return
             }
             let size = convert(bounds, to: page).size
             go(to: CGRect(x: pagePoint.x - size.width / 2, y: pagePoint.y - size.height / 2,
                           width: size.width, height: size.height), on: page)
         }
 
+        private func zoomableScrollView() -> UIScrollView? {
+            // PDFKit's pager leaves documentView unset. Hit-test the visible page
+            // and use its zoomable scroll view instead of the outer page-turn scroll view.
+            let center = CGPoint(x: bounds.midX, y: bounds.midY)
+            var ancestor = documentView ?? hitTest(center, with: nil)
+            while let view = ancestor, view !== self {
+                if let scroll = view as? UIScrollView, scroll.maximumZoomScale > scroll.minimumZoomScale {
+                    return scroll
+                }
+                ancestor = view.superview
+            }
+            return nil
+        }
+
         private func observeViewportPan(_ pan: UIPanGestureRecognizer) {
             guard viewportPan !== pan else { return }
-            viewportPan?.removeTarget(self, action: #selector(handleViewportPan(_:)))
+            stopObservingViewportPan()
             viewportPan = pan
             pan.addTarget(self, action: #selector(handleViewportPan(_:)))
+        }
+
+        fileprivate func stopObservingViewportPan() {
+            viewportPan?.removeTarget(self, action: #selector(handleViewportPan(_:)))
+            viewportPan = nil
+            viewportPanStart = nil
         }
 
         @objc private func handleViewportPan(_ pan: UIPanGestureRecognizer) {
@@ -355,9 +374,15 @@ struct PDFViewWrapper: UIViewRepresentable {
         }
 
         func beginViewportPan() {
-            guard viewportPanStart == nil, let scroll = viewportPan?.view as? UIScrollView else { return }
-            pendingCenter = nil
-            viewportPanStart = clampedOffset(scroll.contentOffset, in: scroll)
+            guard let scroll = viewportPan?.view as? UIScrollView else { return }
+            if viewportPanStart == nil, requestedViewport != nil {
+                pendingCenter = nil
+                viewportPanStart = clampedOffset(scroll.contentOffset, in: scroll)
+            }
+            if showsFixedPage, let page = currentPage, zoomedPage === page,
+               let fit = fittedScale(of: self), scaleFactor > fit * leafSwipeZoomLimit {
+                viewportCoordinator?.focusLeaf(in: self)
+            }
         }
 
         private func viewportAfterPan(_ requested: ReaderViewportMemory.Viewport, on page: PDFPage,
@@ -496,6 +521,7 @@ struct PDFViewWrapper: UIViewRepresentable {
             validatePendingNavigation(in: pdfView)
             parent.viewportMemory?.release(pdfView)
             pdfView.cancelViewportRestore()
+            pdfView.stopObservingViewportPan()
             pdfView.viewportCoordinator = nil
             isDismantled = true
             pendingPageChange = nil
@@ -659,7 +685,7 @@ struct PDFViewWrapper: UIViewRepresentable {
             }
         }
 
-        private func focusLeaf(in pdfView: ReaderPDFView) {
+        fileprivate func focusLeaf(in pdfView: ReaderPDFView) {
             guard fixedSourcePage != nil else { return }
             parent.onLeafFocus?()
             updateTrackedViewport(in: pdfView)
@@ -768,7 +794,7 @@ struct PDFViewWrapper: UIViewRepresentable {
             guard !isDismantled, fixedSourcePage != nil, parent.onLeafSwipe != nil,
                   let pdfView = gestureRecognizer.view as? PDFView,
                   let fit = fittedScale(of: pdfView) else { return false }
-            return pdfView.scaleFactor <= fit * 1.05
+            return pdfView.scaleFactor <= fit * leafSwipeZoomLimit
         }
         
         func gestureRecognizer(
