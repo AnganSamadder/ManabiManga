@@ -11,9 +11,15 @@ struct ReaderLookupTests {
         let fixture = try ReaderFixture()
         let dictionary = SuspendedReaderDictionary()
         let model = fixture.model(dictionary: dictionary)
-        let first = model.handleWordTap(at: CGPoint(x: 0, y: 0), on: fixture.page)
+        var recognizedWords: [String] = []
+        let first = model.handleWordTap(at: .zero, on: fixture.page, onMiss: {
+            Issue.record("A recognized word should not report a blank tap")
+        }, onWordRecognized: {
+            if let surface = model.selectedWord?.surface { recognizedWords.append(surface) }
+        })
         await dictionary.waitUntilStarted()
         #expect(model.selectedWord?.surface == "猫")
+        #expect(recognizedWords == ["猫"])
         let second = model.handleWordTap(at: CGPoint(x: 1, y: 0), on: fixture.page)
         await second.value
         #expect(model.dictionaryResult?.word == "犬")
@@ -49,13 +55,42 @@ struct ReaderLookupTests {
 
     @Test func blankTapClearsPreviousHighlightAndDefinition() async throws {
         let fixture = try ReaderFixture()
-        let model = fixture.model(dictionary: ImmediateReaderDictionary())
-        await model.handleWordTap(at: CGPoint(x: 1, y: 0), on: fixture.page).value
+        let dictionary = ImmediateReaderDictionary()
+        let tokenizer = TokenizerServiceImpl(dictionary: dictionary)
+        let model = fixture.model(dictionary: dictionary, tokenizer: tokenizer)
+        let wordPoint = CGPoint(x: fixture.dog.bounds.midX, y: fixture.dog.bounds.midY)
+        let blankPoint = CGPoint(x: 250, y: 300)
+        try #require(fixture.page.bounds(for: .cropBox).contains(blankPoint))
+        await model.handleWordTap(at: wordPoint, on: fixture.page).value
         #expect(model.showDefinitionPopover)
-        await model.handleWordTap(at: CGPoint(x: -1, y: 0), on: fixture.page).value
+        var missCount = 0
+        await model.handleWordTap(at: blankPoint, on: fixture.page, onMiss: {
+            missCount += 1
+        }, onWordRecognized: {
+            Issue.record("Blank page space should not select a word")
+        }).value
+        #expect(missCount == 1)
         #expect(model.selectedWord == nil)
         #expect(model.dictionaryResult == nil)
         #expect(model.showDefinitionPopover == false)
+    }
+
+    @Test(arguments: [false, true])
+    func supersededTapDoesNotReportWhetherItHitAWord(returnsWord: Bool) async throws {
+        let fixture = try ReaderFixture()
+        let tokenizer = SuspendedReaderTokenizer(dog: fixture.dog)
+        let model = fixture.model(dictionary: ImmediateReaderDictionary(), tokenizer: tokenizer)
+        let first = model.handleWordTap(at: .zero, on: fixture.page, onMiss: {
+            Issue.record("A superseded tap should not report a miss")
+        }, onWordRecognized: {
+            Issue.record("A superseded tap should not report a word")
+        })
+        await tokenizer.waitUntilStarted()
+        await model.handleWordTap(at: CGPoint(x: 1, y: 0), on: fixture.page).value
+        tokenizer.finish(with: returnsWord ? fixture.cat : nil)
+        await first.value
+        #expect(model.dictionaryResult?.word == "犬")
+        #expect(model.showDefinitionPopover)
     }
 
     @Test func reusesTheDictionaryEntryThatResolvedTheWord() async throws {
@@ -188,6 +223,36 @@ private struct ReaderTokenizer: TokenizerService {
         point.x < 0 ? nil : (point.x == 0 ? cat : dog)
     }
     func refineSelection(_ selection: PDFSelection) async -> TokenizedWord? { nil }
+}
+
+@MainActor
+private final class SuspendedReaderTokenizer: TokenizerService {
+    private let dog: TokenizedWord
+    private var startWaiter: CheckedContinuation<Void, Never>?
+    private var resultWaiter: CheckedContinuation<TokenizedWord?, Never>?
+
+    init(dog: TokenizedWord) { self.dog = dog }
+
+    func tokenizeWord(at point: CGPoint, on page: PDFPage) async -> TokenizedWord? {
+        guard point == .zero else { return dog }
+        return await withCheckedContinuation { continuation in
+            resultWaiter = continuation
+            startWaiter?.resume()
+            startWaiter = nil
+        }
+    }
+
+    func refineSelection(_ selection: PDFSelection) async -> TokenizedWord? { nil }
+
+    func waitUntilStarted() async {
+        if resultWaiter != nil { return }
+        await withCheckedContinuation { startWaiter = $0 }
+    }
+
+    func finish(with word: TokenizedWord?) {
+        resultWaiter?.resume(returning: word)
+        resultWaiter = nil
+    }
 }
 
 private actor SuspendedReaderDictionary: DictionaryService {

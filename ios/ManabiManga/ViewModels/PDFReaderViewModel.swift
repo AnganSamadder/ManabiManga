@@ -144,7 +144,12 @@ class PDFReaderViewModel: ObservableObject {
     }
     
     @discardableResult
-    func handleWordTap(at point: CGPoint, on page: PDFPage) -> Task<Void, Never> {
+    func handleWordTap(
+        at point: CGPoint,
+        on page: PDFPage,
+        onMiss: (@MainActor () -> Void)? = nil,
+        onWordRecognized: (@MainActor () -> Void)? = nil
+    ) -> Task<Void, Never> {
         dismissPopover()
         let requestID = lookupID
         let requestedPage = currentPage
@@ -167,10 +172,15 @@ class PDFReaderViewModel: ObservableObject {
             let word = await self.tokenizerService.tokenizeWord(at: point, on: page)
             guard !Task.isCancelled, self.lookupID == requestID,
                   self.currentPage == requestedPage else { return }
-            guard let word else { return }
+            guard let word else {
+                onMiss?()
+                return
+            }
 
             // The wrapper paints this selection before the definition finishes loading.
             self.selectedWord = word
+            onWordRecognized?()
+            guard !Task.isCancelled else { return }
             let result: DictionaryResult?
             if let resolved = word.dictionaryResult {
                 result = resolved

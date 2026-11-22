@@ -190,6 +190,41 @@ struct PDFWordHighlightTests {
         #expect(pageChanges == 0)
     }
 
+    @Test(arguments: [false, true], [0, 90])
+    func edgeToEdgeFitsTheWholeRotatedPageAndUsesSystemMatte(fixedLeaf: Bool, rotation: Int) async throws {
+        let fixture = try HighlightFixture(rotation: rotation, precedingBlankPage: true)
+        var wrapper = fixture.wrapper
+        wrapper.edgeToEdge = true
+        wrapper.fixedPageIndex = fixedLeaf ? 1 : nil
+        let coordinator = wrapper.makeCoordinator()
+        let host = UIViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 700, height: 700))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = PDFViewWrapper.ReaderPDFView(frame: .zero)
+        host.view.addSubview(view)
+        coordinator.updateView(view, with: wrapper)
+        defer { PDFViewWrapper.dismantleUIView(view, coordinator: coordinator) }
+
+        for size in [CGSize(width: 620, height: 190), CGSize(width: 310, height: 640)] {
+            view.frame.size = size
+            view.layoutIfNeeded()
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+            let page = try #require(view.currentPage)
+            let paper = view.convert(page.bounds(for: view.displayBox), from: page)
+            #expect(view.bounds.insetBy(dx: -1, dy: -1).contains(paper), "Page \(paper) extends beyond \(size)")
+            #expect(min(abs(paper.width - size.width), abs(paper.height - size.height)) < 1)
+            #expect(abs(paper.midX - view.bounds.midX) < 1, "Page positioned at \(paper)")
+            #expect(abs(paper.midY - view.bounds.midY) < 1, "Page positioned at \(paper)")
+            for style: UIUserInterfaceStyle in [.light, .dark] {
+                view.overrideUserInterfaceStyle = style
+                view.layoutIfNeeded()
+                #expect(view.backgroundColor == (style == .light ? UIColor.white : UIColor.black))
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func panningTheZoomedLeftLeafAfterReadingTheRightLeafRestoresItUpright(deliberateZoom: Bool) async throws {
         let fixture = try HighlightFixture()
@@ -377,13 +412,13 @@ struct PDFWordHighlightTests {
         #expect(abs(replacementView.scaleFactor - replacementView.scaleFactorForSizeToFit) < 0.05)
     }
 
-    @Test(arguments: [false, true])
-    func temporaryTabletopClampingPreservesUprightCenter(panVertically: Bool) async throws {
+    @Test(arguments: [false, true], [false, true])
+    func temporaryTabletopClampingPreservesUprightCenter(panVertically: Bool, edgeToEdge: Bool) async throws {
         let fixture = try HighlightFixture()
         let memory = ReaderViewportMemory()
         memory.setDocument(fixture.document)
         let wrapper = PDFViewWrapper(document: fixture.document, currentPage: .constant(0),
-                                     zoomLevel: .constant(1), viewportMemory: memory)
+                                     zoomLevel: .constant(1), edgeToEdge: edgeToEdge, viewportMemory: memory)
         let host = UIViewController()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
         window.rootViewController = host
@@ -409,6 +444,12 @@ struct PDFWordHighlightTests {
             view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: fixture.page)
         }
 
+        func zoom(_ view: PDFView) -> CGFloat {
+            let paper = fixture.page.bounds(for: view.displayBox)
+            let fit = edgeToEdge ? min(view.bounds.width / paper.width, view.bounds.height / paper.height) : view.scaleFactorForSizeToFit
+            return view.scaleFactor / fit
+        }
+
         let uprightSize = CGSize(width: 300, height: 580)
         let (upright, uprightCoordinator) = open(uprightSize)
         let target = CGPoint(x: 130, y: 290)
@@ -424,7 +465,7 @@ struct PDFWordHighlightTests {
         let displayedWidth = tabletop.convert(fixture.page.bounds(for: .cropBox), from: fixture.page).width
         try #require(displayedWidth < tabletop.bounds.width)
         try #require(abs(center(tabletop).x - original.x) > 30)
-        #expect(abs(tabletop.scaleFactor / tabletop.scaleFactorForSizeToFit - 2) < 0.05)
+        #expect(abs(zoom(tabletop) - 2) < 0.05)
         var expectedY = original.y
         if panVertically {
             let middle = CGPoint(x: tabletop.bounds.midX, y: tabletop.bounds.midY)
@@ -451,7 +492,7 @@ struct PDFWordHighlightTests {
         let (returned, returnedCoordinator) = open(uprightSize)
         defer { PDFViewWrapper.dismantleUIView(returned, coordinator: returnedCoordinator) }
         await settleLayout(returned)
-        #expect(abs(returned.scaleFactor / returned.scaleFactorForSizeToFit - 2) < 0.05)
+        #expect(abs(zoom(returned) - 2) < 0.05)
         #expect(abs(center(returned).x - original.x) < 2)
         #expect(abs(center(returned).y - expectedY) < 2)
     }

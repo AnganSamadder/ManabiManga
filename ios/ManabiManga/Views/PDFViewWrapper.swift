@@ -81,6 +81,7 @@ struct PDFViewWrapper: UIViewRepresentable {
     let document: PDFDocument
     @Binding var currentPage: Int
     @Binding var zoomLevel: CGFloat
+    var edgeToEdge = false
     var fixedPageIndex: Int? = nil
     var viewportMemory: ReaderViewportMemory? = nil
     var selectedWord: TokenizedWord? = nil
@@ -172,6 +173,7 @@ struct PDFViewWrapper: UIViewRepresentable {
 
     final class ReaderPDFView: PDFView {
         private var showsFixedPage = false
+        fileprivate private(set) var edgeToEdge = false
         private var fittedBounds: CGRect?
         private weak var fittedPage: PDFPage?
         private var previousFitScale: CGFloat?
@@ -190,17 +192,29 @@ struct PDFViewWrapper: UIViewRepresentable {
             displaysRTL = true
             backgroundColor = .black
             clipsToBounds = true
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ReaderPDFView, _) in
+                view.updatePaperMatte()
+            }
         }
 
         required init?(coder: NSCoder) { nil }
 
-        func setDisplayDocument(_ document: PDFDocument?, fixedPage: Bool) {
+        override var safeAreaInsets: UIEdgeInsets { edgeToEdge ? .zero : super.safeAreaInsets }
+
+        private func updatePaperMatte() {
+            backgroundColor = edgeToEdge && traitCollection.userInterfaceStyle != .dark ? .white : .black
+        }
+
+        func setDisplayDocument(_ document: PDFDocument?, fixedPage: Bool, edgeToEdge: Bool) {
             stopObservingViewportPan()
             if isUsingPageViewController == fixedPage {
                 usePageViewController(!fixedPage, withViewOptions: nil)
             }
             showsFixedPage = fixedPage
-            displaysPageBreaks = !fixedPage
+            self.edgeToEdge = edgeToEdge
+            displaysPageBreaks = !fixedPage && !edgeToEdge
+            pageShadowsEnabled = !edgeToEdge
+            updatePaperMatte()
             fittedBounds = nil
             fittedPage = nil
             previousFitScale = nil
@@ -224,7 +238,7 @@ struct PDFViewWrapper: UIViewRepresentable {
         }
 
         func retryPendingViewport() {
-            if pendingViewport != nil { setNeedsLayout() }
+            if pendingViewport != nil || fittedPage !== currentPage { setNeedsLayout() }
         }
 
         func noteZoom(active: Bool) {
@@ -272,6 +286,17 @@ struct PDFViewWrapper: UIViewRepresentable {
             super.layoutSubviews()
             guard bounds.isFiniteAndVisible, let page = currentPage,
                   let fit = fittedScale(of: self) else { return }
+            if edgeToEdge {
+                // The native pager nests two scroll views. Either one can inset
+                // the paper under system chrome that the reader already handles.
+                var ancestor: UIView? = zoomableScrollView()
+                while let view = ancestor, view !== self {
+                    if let scroll = view as? UIScrollView, scroll.contentInsetAdjustmentBehavior != .never {
+                        scroll.contentInsetAdjustmentBehavior = .never
+                    }
+                    ancestor = view.superview
+                }
+            }
             let resized = fittedBounds?.size != bounds.size
             let pageChanged = fittedPage !== page
             let requestedViewport = pendingViewport?.page === page ? pendingViewport?.viewport : nil
@@ -283,7 +308,7 @@ struct PDFViewWrapper: UIViewRepresentable {
                 applyViewport(requestedViewport, fit: fit, on: page)
             } else if let resizedViewport, !pageChanged {
                 applyViewport(resizedViewport, fit: fit, on: page)
-            } else if showsFixedPage, resized || pageChanged {
+            } else if (showsFixedPage || edgeToEdge), resized || pageChanged {
                 applyScaleLimits(to: self, fit: fit)
                 scaleFactor = fit
             }
@@ -411,8 +436,8 @@ struct PDFViewWrapper: UIViewRepresentable {
 
     private static func fittedScale(of pdfView: PDFView) -> CGFloat? {
         let fit = pdfView.scaleFactorForSizeToFit
-        if fit.isFinite, fit > 0 { return fit }
-        // PDFKit can report zero before its layout completes.
+        if (pdfView as? ReaderPDFView)?.edgeToEdge != true, fit.isFinite, fit > 0 { return fit }
+        // Match the actual viewport and rotated display box without PDFKit's native margins.
         guard let page = pdfView.currentPage else { return nil }
         let bounds = page.bounds(for: pdfView.displayBox)
         let rotated = abs(page.rotation % 180) == 90
@@ -462,7 +487,7 @@ struct PDFViewWrapper: UIViewRepresentable {
         func updateView(_ pdfView: ReaderPDFView, with wrapper: PDFViewWrapper) {
             let documentChanged = parent.document !== wrapper.document
             let replaceDocument = self.pdfView !== pdfView || documentChanged
-                || parent.fixedPageIndex != wrapper.fixedPageIndex
+                || parent.fixedPageIndex != wrapper.fixedPageIndex || parent.edgeToEdge != wrapper.edgeToEdge
             if replaceDocument || parent.viewportMemory !== wrapper.viewportMemory {
                 if let previousView = self.pdfView as? ReaderPDFView {
                     validatePendingNavigation(in: previousView)
@@ -492,9 +517,9 @@ struct PDFViewWrapper: UIViewRepresentable {
                         leafDocument = leaf
                         fixedSourcePage = source
                     }
-                    pdfView.setDisplayDocument(leafDocument, fixedPage: true)
+                    pdfView.setDisplayDocument(leafDocument, fixedPage: true, edgeToEdge: wrapper.edgeToEdge)
                 } else {
-                    pdfView.setDisplayDocument(wrapper.document, fixedPage: false)
+                    pdfView.setDisplayDocument(wrapper.document, fixedPage: false, edgeToEdge: wrapper.edgeToEdge)
                 }
             }
 
@@ -677,7 +702,7 @@ struct PDFViewWrapper: UIViewRepresentable {
                 pdfView.scaleFactor = targetScale
             }
             if parent.fixedPageIndex == nil {
-                if !zoomIn { pdfView.autoScales = true }
+                if !zoomIn && !parent.edgeToEdge { pdfView.autoScales = true }
                 publishScale(from: pdfView)
             } else if let leaf = pdfView as? ReaderPDFView {
                 focusLeaf(in: leaf)

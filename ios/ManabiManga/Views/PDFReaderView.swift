@@ -30,6 +30,8 @@ struct PDFReaderView: View {
         }
         .navigationTitle(viewModel.document.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(viewModel.pdfDocument == nil ? .visible : .hidden, for: .navigationBar)
+        .statusBarHidden(viewModel.pdfDocument != nil)
         .alert("Error", isPresented: $viewModel.showError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -92,22 +94,20 @@ struct PDFReaderView: View {
     }
     
     private func pdfReaderContent(pdfDocument: PDFDocument) -> some View {
-        GeometryReader { geometry in
-            let regions = geometry.readerDisplayRegions
-            let layout = MangaBookLayout(size: geometry.size, division: regions.division, posture: posture,
-                                         compactHeight: verticalSizeClass == .compact,
-                                         flatDivision: regions.flatDivision, occlusions: regions.occlusions)
-            MangaReaderCanvas(model: viewModel, document: pdfDocument, layout: layout)
-                .toolbar {
-                    if case .single = layout {
-                        ToolbarItem(placement: .primaryAction) {
-                            ReaderProgress(text: "\(min(pdfDocument.pageCount, viewModel.currentPage + 1)) / \(pdfDocument.pageCount)")
-                        }
-                    }
-                }
+        // Keep floating controls inside the system safe area while the paper extends to the glass.
+        GeometryReader { safeGeometry in
+            GeometryReader { geometry in
+                let origin = geometry.frame(in: .global).origin
+                let safeFrame = safeGeometry.frame(in: .global).offsetBy(dx: -origin.x, dy: -origin.y)
+                let regions = geometry.readerDisplayRegions
+                let layout = MangaBookLayout(size: geometry.size, division: regions.division, posture: posture,
+                                             compactHeight: verticalSizeClass == .compact,
+                                             flatDivision: regions.flatDivision, occlusions: regions.occlusions)
+                MangaReaderCanvas(model: viewModel, document: pdfDocument, layout: layout,
+                                  safeFrame: safeFrame)
+            }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea(edges: posture == .unavailable ? .bottom : [])
-        .background(Color.black.ignoresSafeArea())
     }
 
 }

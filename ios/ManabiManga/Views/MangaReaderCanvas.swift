@@ -4,9 +4,14 @@ import SwiftUI
 /// All coordinates, including the fold and the definition card, are local to this canvas.
 struct MangaReaderCanvas: View {
     @Environment(\.layoutDirection) private var interfaceDirection
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var showingControls = false
     @ObservedObject var model: PDFReaderViewModel
     let document: PDFDocument
     let layout: MangaBookLayout
+    let safeFrame: CGRect
 
     private var spread: MangaSpread {
         MangaSpread(page: model.currentPage, count: document.pageCount, firstPageLayout: model.firstPageLayout)
@@ -14,64 +19,56 @@ struct MangaReaderCanvas: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.black
+            Color(uiColor: .systemBackground)
             switch layout {
             case .single(let frame):
-                pageView().overlay { lookup(in: model.wordAnchorBounds) }.inReaderFrame(frame)
+                pageView()
+                    .overlay { lookup(on: frame) }
+                    .inReaderFrame(frame)
             case let .book(left, right, folded):
                 if #available(iOS 26, *) {
                     BookPageTurnNavigation().frame(width: 0, height: 0)
+                }
+                if !folded && !spread.isCover {
+                    Rectangle()
+                        .fill(.secondary.opacity(0.2))
+                        .inReaderFrame(CGRect(x: left.maxX, y: left.minY, width: max(0, right.minX - left.maxX), height: left.height))
+                        .accessibilityHidden(true)
                 }
                 blankPaper.inReaderFrame(left)
                 blankPaper.inReaderFrame(right)
                 if spread.isCover && !folded {
                     leaf(0, frame: left.union(right))
                 } else if spread.isCover {
-                    // A right-bound manga's front cover has its spine on the right.
-                    // Turning it reveals page 2 on the verso, now on the right-hand side.
                     leaf(0, frame: left, spineOnRight: true)
                 } else {
                     leaf(spread.first, frame: right, spineOnRight: false)
                     if let second = spread.second { leaf(second, frame: left, spineOnRight: true) }
                 }
-                HStack(spacing: 0) {
-                    turnButton(forward: true, target: spread.next)
-                    firstPageMenu
-                    Spacer()
-                }
-                .inReaderFrame(footer(of: left))
-                HStack {
-                    Spacer()
-                    ReaderProgress(text: spread.progress(count: document.pageCount))
-                    turnButton(forward: false, target: spread.previous)
-                }
-                .foregroundStyle(.white)
-                .inReaderFrame(footer(of: right))
             case let .tabletop(page, desk):
                 let lookupFitsDesk = desk.height >= 260
                 pageView()
-                    .overlay { if !lookupFitsDesk { lookup(in: model.wordAnchorBounds) } }
+                    .overlay { if !lookupFitsDesk { lookup(on: page) } }
                     .inReaderFrame(page)
-                VStack {
-                    HStack {
-                        turnButton(forward: true, target: model.currentPage + 1 < document.pageCount ? model.currentPage + 1 : nil)
-                        Spacer()
-                        ReaderProgress(text: "\(model.currentPage + 1) / \(document.pageCount)")
-                            .foregroundStyle(.white)
-                        Spacer()
-                        turnButton(forward: false, target: model.currentPage > 0 ? model.currentPage - 1 : nil)
-                    }
-                    if model.showDefinitionPopover || model.isLookingUp {
-                        if lookupFitsDesk { lookup(in: .zero) } else { Spacer() }
-                    } else {
-                        Spacer()
-                        Text("Tap a word for its definition")
-                            .foregroundStyle(.white.opacity(0.8))
-                        Spacer()
-                    }
-                }.inReaderFrame(desk)
+                Color(uiColor: .secondarySystemBackground)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: blankTapped)
+                    .inReaderFrame(desk)
+                if lookupFitsDesk && (model.showDefinitionPopover || model.isLookingUp) {
+                    lookup(in: .zero).inReaderFrame(usable(desk))
+                } else if !controlsVisible {
+                    Label("Tap a word for its definition", systemImage: "character.book.closed")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                        .inReaderFrame(usable(desk))
+                }
+            }
+            if controlsVisible {
+                controls.transition(.opacity)
             }
         }
+        .accessibilityAction(.escape) { dismiss() }
         .sensoryFeedback(.selection, trigger: spread.first) { _, _ in
             if case .book = layout { return true }
             return false
@@ -80,14 +77,86 @@ struct MangaReaderCanvas: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private func footer(of frame: CGRect) -> CGRect {
-        CGRect(x: frame.minX, y: frame.maxY - 44, width: frame.width, height: 44)
+    private var controlsVisible: Bool { showingControls || voiceOver }
+
+    private func blankTapped() {
+        model.dismissPopover()
+        setControls(!showingControls)
+    }
+
+    private func setControls(_ visible: Bool) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            showingControls = visible
+        }
+    }
+
+    private func usable(_ frame: CGRect) -> CGRect {
+        let safe = frame.intersection(safeFrame)
+        return safe.isNull ? frame : safe
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        switch layout {
+        case .single(let frame):
+            header(in: frame)
+            pager(in: frame, spreadMode: false)
+        case let .book(left, right, _):
+            header(in: left)
+            firstPageMenu
+                .buttonStyle(.plain)
+                .readerGlass(interactive: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .inReaderFrame(usable(right).insetBy(dx: 10, dy: 6))
+            pager(in: right, spreadMode: true)
+        case let .tabletop(_, desk):
+            header(in: desk)
+            pager(in: desk, spreadMode: false)
+        }
+    }
+
+    private func header(in frame: CGRect) -> some View {
+        let safe = usable(frame).insetBy(dx: 10, dy: 6)
+        return Button { dismiss() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.backward").font(.body.weight(.semibold))
+                Text(model.document.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .readerGlass(interactive: true)
+        .accessibilityLabel("Back to library")
+        .accessibilityIdentifier("reader.back")
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .inReaderFrame(safe)
+    }
+
+    private func pager(in frame: CGRect, spreadMode: Bool) -> some View {
+        let safe = usable(frame).insetBy(dx: 6, dy: 6)
+        let page = model.currentPage
+        let next = spreadMode ? spread.next : (page + 1 < document.pageCount ? page + 1 : nil)
+        let previous = spreadMode ? spread.previous : (page > 0 ? page - 1 : nil)
+        return HStack(spacing: 0) {
+            turnButton(forward: true, target: next)
+            ReaderProgress(text: spreadMode ? spread.progress(count: document.pageCount) : "\(page + 1) / \(document.pageCount)")
+            turnButton(forward: false, target: previous)
+        }
+        .buttonStyle(.plain)
+        .readerGlass()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .inReaderFrame(safe)
     }
 
     private var blankPaper: some View {
         Color.clear
             .contentShape(Rectangle())
-            .onTapGesture { model.dismissPopover() }
+            .onTapGesture(perform: blankTapped)
             .gesture(DragGesture(minimumDistance: 32).onEnded { drag in
                 let travel = drag.translation
                 guard abs(travel.width) > abs(travel.height) * 1.5 else { return }
@@ -101,15 +170,15 @@ struct MangaReaderCanvas: View {
     }
 
     private func leaf(_ index: Int, frame: CGRect, spineOnRight: Bool? = nil) -> some View {
-        var paper = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(0, frame.height - 44))
+        var paper = frame
         if let spineOnRight, let page = document.page(at: index) {
-            // Align the printed inside edges when height limits the scale, as in a bound volume.
-            let pageSize = page.bounds(for: .cropBox).size
+            // Keep the printed inside edges against the spine when the leaf is wider than the page.
+            let box = page.bounds(for: .cropBox)
             let rotated = abs(page.rotation % 180) == 90
-            let width = rotated ? pageSize.height : pageSize.width
-            let height = rotated ? pageSize.width : pageSize.height
+            let width = rotated ? box.height : box.width
+            let height = rotated ? box.width : box.height
             if width > 0, height > 0 {
-                paper.size.width = min(paper.width, paper.height * width / height)
+                paper.size.width = min(frame.width, frame.height * width / height)
                 if spineOnRight { paper.origin.x = frame.maxX - paper.width }
             }
         }
@@ -118,7 +187,7 @@ struct MangaReaderCanvas: View {
             // of a focused PDFView during a SwiftUI update reenters the responder graph.
             .id(index)
             .overlay {
-                if model.currentPage == index { lookup(in: model.wordAnchorBounds) }
+                if model.currentPage == index { lookup(on: paper) }
             }
             .accessibilitySortPriority(index == spread.first ? 2 : 1)
             .inReaderFrame(paper)
@@ -129,20 +198,27 @@ struct MangaReaderCanvas: View {
             document: document,
             currentPage: $model.currentPage,
             zoomLevel: $model.zoomLevel,
+            edgeToEdge: true,
             fixedPageIndex: index,
             viewportMemory: model.viewportMemory,
             selectedWord: model.selectedWord,
             onWordTap: { point, page in
                 if let index { model.currentPage = index }
-                model.handleWordTap(at: point, on: page)
+                model.handleWordTap(at: point, on: page, onMiss: blankTapped, onWordRecognized: { setControls(false) })
             },
             onPageChange: { model.dismissPopover() },
-            onBlankTap: { model.dismissPopover() },
+            onBlankTap: blankTapped,
             onSelectionBoundsChange: { bounds in model.wordAnchorBounds = bounds },
             onLeafSwipe: turn,
             onLeafFocus: { if let index { model.currentPage = index } }
         )
         .clipped()
+    }
+
+    private func lookup(on frame: CGRect) -> some View {
+        let safe = usable(frame).offsetBy(dx: -frame.minX, dy: -frame.minY)
+        let anchor = model.wordAnchorBounds.offsetBy(dx: -safe.minX, dy: -safe.minY)
+        return lookup(in: anchor).inReaderFrame(safe)
     }
 
     @ViewBuilder
@@ -169,16 +245,10 @@ struct MangaReaderCanvas: View {
                 Text("Cover").tag(MangaFirstPageLayout.cover)
             }
         } label: {
-            ViewThatFits(in: .horizontal) {
-                Label("First page", systemImage: "book.pages")
-                    .font(.subheadline)
-                    .fixedSize()
-                Image(systemName: "book.pages")
-            }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+            Image(systemName: "book.pages")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .foregroundStyle(.white)
         .accessibilityLabel("First PDF page")
         .accessibilityIdentifier("reader.first-page")
     }
@@ -187,12 +257,12 @@ struct MangaReaderCanvas: View {
         Button {
             if let target { model.currentPage = target }
         } label: {
-            Image(systemName: forward ? "arrow.left" : "arrow.right")
-                .frame(width: 52, height: 44)
+            Image(systemName: forward ? "chevron.left" : "chevron.right")
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white.opacity(target == nil ? 0.3 : 0.9))
+        .opacity(target == nil ? 0.35 : 1)
         .disabled(target == nil)
         .accessibilityLabel(forward ? "Next" : "Previous")
         .accessibilityIdentifier(forward ? "reader.next" : "reader.previous")
@@ -200,6 +270,15 @@ struct MangaReaderCanvas: View {
 }
 
 private extension View {
+    @ViewBuilder
+    func readerGlass(interactive: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+        } else {
+            background(.regularMaterial, in: Capsule())
+        }
+    }
+
     func inReaderFrame(_ rect: CGRect) -> some View {
         frame(width: rect.width, height: rect.height)
             .position(x: rect.midX, y: rect.midY)
@@ -211,9 +290,10 @@ struct ReaderProgress: View {
 
     var body: some View {
         Text(verbatim: text)
-            .font(.subheadline.monospacedDigit())
+            .font(.subheadline.weight(.semibold).monospacedDigit())
             .lineLimit(1)
-            .fixedSize()
+            .minimumScaleFactor(0.75)
+            .padding(.horizontal, 2)
             .accessibilityIdentifier("reader.progress")
     }
 }
